@@ -5,14 +5,24 @@ reverse-engineered the format myself without any external help so keep that in
 mind.
 
 Python bindings are also available thanks to
-[pybind11](https://github.com/pybind/pybind11).
+[pybind11](https://github.com/pybind/pybind11). Python packaging is available
+thanks to
+[scikit-build-core](https://github.com/scikit-build/scikit-build-core).
 
 Note that this library is still a WIP. In the future I plan to add more
 sophisticated features and also clean up the code a bit more.
 
-## Compilation
+See `DOCS.md` for information on how the savestring format works.
 
-bl uses CMake so it should be straightforward to compile bl:
+## Getting bl
+
+You can easily install the Python bindings using pip:
+
+```sh
+pip install pybl
+```
+
+If you want to build bl from source, you can use CMake:
 
 ```sh
 git clone https://github.com/I-OCode/bl
@@ -21,11 +31,14 @@ cmake -DCMAKE_BUILD_TYPE=Release -S . -B build # or use Debug for debug builds
 cmake --build build
 ```
 
-To compile the Python bindings, enable the `BL_BUILD_PYTHON_BINDINGS` option.
-You can do this by adding `-DBL_BUILD_PYTHON_BINDINGS=ON` to the arguments of
-`cmake`.
+To use bl in your project, link against the `bl::bl` CMake target.
 
-## Usage
+To build the Python bindings, enable the `BL_BUILD_PYTHON_BINDINGS` option.
+You can do this by adding `-DBL_BUILD_PYTHON_BINDINGS=ON` to the arguments of
+`cmake`. The result is a Python extension module in the build directory that you
+can use.
+
+## Using bl
 
 To encode savestrings, first create a `bl::emplacement` object. Then you can use
 the `place()` method to place blocks. The `place()` method accepts a `bl::block`
@@ -79,8 +92,8 @@ auto id2 = empl.place(some_example_block2);
 bl::block_wire wire = {
     .from_blk = id1, // Source block.
     .to_blk = id2, // Destination block.
-    .from_con = '69420', // Source connector.
-    .to_con = '373737' // Destination connector.
+    .from_con = '6', // Source connector.
+    .to_con = '9' // Destination connector.
 };
 
 empl.connect(wire);
@@ -115,22 +128,10 @@ bl::emplacement empl2{empl.save()};
 bl::emplacement empl2b{empl};
 ```
 
-## But what about Python?
-
-Once you have built the Python bindings, you'll find something like `pybl.so` or
-`pybl.cpython-[...].so` in the `build` directory. You can then fire up your
-Python interpreter in the directory containing the `.so` file (this can be
-`build` or somewhere else if you moved it) and then simply run `import pybl` to
-import bl.
-
-There's probably a way to actually properly install the Python bindings on your
-system but I can't be bothered to find out how. Just stick the `.so` file
-wherever you need bl.
-
-Anyways, using the Python bindings themselves is simple:
+Using the Python bindings is also straightforward:
 
 ```python
-# Direct Python equivalent of the code samples in the Usage section.
+# Direct Python equivalent of the C++ code samples.
 
 import pybl
 
@@ -163,8 +164,8 @@ id2 = empl.place(some_example_block2)
 wire = pybl.block_wire(
     from_blk=id1, # Source block.
     to_blk=id2, # Destination block.
-    from_con="69420", # Source connector.
-    to_con="373737" # Destination connector.
+    from_con="6", # Source connector.
+    to_con="9" # Destination connector.
 )
 
 empl.connect(wire)
@@ -183,17 +184,19 @@ empl2 = pybl.emplacement(empl.save())
 empl2b = pybl.emplacement(empl)
 ```
 
-## How does the savestring format work?
+## Limitations
 
-See the `DOCS.md` file. You'll find all your information in there.
+- Beams, kill modules, and player detectors may contain control characters like
+  `\x02` when encoded. This may make copying/pasting the savestrings difficult
+  on some systems.
 
 ## Demos/Examples
 
-Build Logic's first 100-block tall nuclear pp:
+Build Logic's first 100 block tall nuclear PP:
 
 ![Nuclear PP](nuclear_pp.png)
 
-The same pp except now it's exploding:
+The same PP except now it's exploding:
 
 ![Exploding Nuclear PP](exploding_nuclear_pp.png)
 

@@ -1,22 +1,43 @@
 #include "bl.hpp"
 #include <format>
-#include <pybind11/operators.h>
-#include <pybind11/pybind11.h>
+#include <pybind11/native_enum.h>
 #include <pybind11/stl.h>
+#include <pybind11/stl_bind.h>
+
+static std::string repr(auto const& x) {
+	return pybind11::repr(pybind11::cast(x)).template cast<std::string>();
+}
 
 using namespace pybind11::literals;
 
-PYBIND11_MODULE(pybl, m) {
+using opaque0_t = std::unordered_map<std::uint8_t, std::uint8_t>;
+using opaque1_t = std::unordered_map<std::uint16_t, std::uint16_t>;
+using opaque2_t = std::unordered_map<bl::unique_id, bl::block>;
+using opaque3_t = std::map<bl::unique_id, bl::block_wire>;
+
+PYBIND11_MAKE_OPAQUE(opaque0_t)
+PYBIND11_MAKE_OPAQUE(opaque1_t)
+PYBIND11_MAKE_OPAQUE(opaque2_t)
+PYBIND11_MAKE_OPAQUE(opaque3_t)
+
+PYBIND11_MODULE(pybl, m, pybind11::mod_gil_not_used()) {
 	m.doc() = "Python bindings for the bl C++ library.";
 
 	m.attr("major") = bl::major;
 	m.attr("minor") = bl::minor;
 	m.attr("patch") = bl::patch;
 
+	m.attr("cake") = bl::cake;
+
 	m.attr("__version__")
 		= std::format("{}.{}.{}", bl::major, bl::minor, bl::patch);
 
-	pybind11::enum_<bl::block_name>(m, "block_name")
+	pybind11::bind_map<opaque0_t>(m, "_pybl_opaque0");
+	pybind11::bind_map<opaque1_t>(m, "_pybl_opaque1");
+	pybind11::bind_map<opaque2_t>(m, "_pybl_opaque2");
+	pybind11::bind_map<opaque3_t>(m, "_pybl_opaque3");
+
+	pybind11::native_enum<bl::block_name>(m, "block_name", "enum.Enum")
 		.value("eErreur", bl::block_name::eErreur)
 		.value("eAND_Gate", bl::block_name::eAND_Gate)
 		.value("eNAND_Gate", bl::block_name::eNAND_Gate)
@@ -220,26 +241,32 @@ PYBIND11_MODULE(pybl, m) {
 		.value("eComplex_Number_Counter",
 			bl::block_name::eComplex_Number_Counter)
 		.value("e_unknown_180_", bl::block_name::e_unknown_180_)
-		.value("e8_Bit_Randomizer", bl::block_name::e8_Bit_Randomizer)
-		.value("ePrecise_Randomizer",
-			bl::block_name::ePrecise_Randomizer)
+		.value("e8_Bit_Synchronous_Randomizer",
+			bl::block_name::e8_Bit_Synchronous_Randomizer)
+		.value("ePrecise_Synchronous_Randomizer",
+			bl::block_name::ePrecise_Synchronous_Randomizer)
 		.value("e_unknown_183_", bl::block_name::e_unknown_183_)
 		.value("eSlab_Spawn", bl::block_name::eSlab_Spawn)
 		.value("eCheckpoint", bl::block_name::eCheckpoint)
 		.value("eSlab_Checkpoint", bl::block_name::eSlab_Checkpoint)
 		.value("eSpotlight", bl::block_name::eSpotlight)
-		.value("e_unknown_188_", bl::block_name::e_unknown_188_)
-		.value("e_unknown_189_", bl::block_name::e_unknown_189_)
-		.value("e_unknown_190_", bl::block_name::e_unknown_190_)
-		.value("e_unknown_191_", bl::block_name::e_unknown_191_)
-		.value("e_unknown_192_", bl::block_name::e_unknown_192_)
+		.value("eBeam_1x2", bl::block_name::eBeam_1x2)
+		.value("eBeam_1x3", bl::block_name::eBeam_1x3)
+		.value("eBeam_1x5", bl::block_name::eBeam_1x5)
+		.value("eBeam_1x6", bl::block_name::eBeam_1x6)
+		.value("eBeam_1x8", bl::block_name::eBeam_1x8)
 		.value(
 			"eRGB2_Phosphor_Light", bl::block_name::eRGB2_Phosphor_Light
 		)
 		.value("e8_Bit_Shift_Register",
-			bl::block_name::e8_Bit_Shift_Register);
+			bl::block_name::e8_Bit_Shift_Register)
+		.value("eSynchronous_Randomizer",
+			bl::block_name::eSynchronous_Randomizer)
+		.value("ePrecise_Randomizer",
+			bl::block_name::ePrecise_Randomizer)
+		.finalize();
 
-	pybind11::enum_<bl::material>(m, "material")
+	pybind11::native_enum<bl::material>(m, "material", "enum.Enum")
 		.value("eDefault", bl::material::eDefault)
 		.value("eGlass", bl::material::eGlass)
 		.value("eDiamond_Plate", bl::material::eDiamond_Plate)
@@ -259,18 +286,24 @@ PYBIND11_MODULE(pybl, m) {
 		.value("eSlate", bl::material::eSlate)
 		.value("eCorroded_Metal", bl::material::eCorroded_Metal)
 		.value("eForce_Field", bl::material::eForce_Field)
-		.value("eAerogel", bl::material::eAerogel);
+		.value("eAerogel", bl::material::eAerogel)
+		.finalize();
 
-	pybind11::enum_<bl::delay_interval>(m, "delay_interval")
+	pybind11::native_enum<bl::delay_interval>(
+		m, "delay_interval", "enum.Enum"
+	)
 		.value("e0_01s", bl::delay_interval::e0_01s)
 		.value("e0_05s", bl::delay_interval::e0_05s)
 		.value("e0_1s", bl::delay_interval::e0_1s)
 		.value("e0_2s", bl::delay_interval::e0_2s)
 		.value("e0_5s", bl::delay_interval::e0_5s)
 		.value("e1s", bl::delay_interval::e1s)
-		.value("e5s", bl::delay_interval::e5s);
+		.value("e5s", bl::delay_interval::e5s)
+		.finalize();
 
-	pybind11::enum_<bl::timer_interval>(m, "timer_interval")
+	pybind11::native_enum<bl::timer_interval>(
+		m, "timer_interval", "enum.Enum"
+	)
 		.value("e0_05s", bl::timer_interval::e0_05s)
 		.value("e0_1s", bl::timer_interval::e0_1s)
 		.value("e0_2s", bl::timer_interval::e0_2s)
@@ -282,50 +315,96 @@ PYBIND11_MODULE(pybl, m) {
 		.value("e30s", bl::timer_interval::e30s)
 		.value("e60s", bl::timer_interval::e60s)
 		.value("e120s", bl::timer_interval::e120s)
-		.value("e300s", bl::timer_interval::e300s);
+		.value("e300s", bl::timer_interval::e300s)
+		.finalize();
 
-	pybind11::enum_<bl::detection_shape>(m, "detection_shape")
+	pybind11::native_enum<bl::detection_shape>(
+		m, "detection_shape", "enum.Enum"
+	)
 		.value("eSphere", bl::detection_shape::eSphere)
 		.value("eBox", bl::detection_shape::eBox)
 		.value("eCylinder", bl::detection_shape::eCylinder)
 		.value("eWedge", bl::detection_shape::eWedge)
-		.value("ePyramid", bl::detection_shape::ePyramid);
+		.value("ePyramid", bl::detection_shape::ePyramid)
+		.finalize();
 
-	pybind11::class_<bl::block_name_traits>(m, "block_name_traits")
+	pybind11::classh<bl::block_name_traits>(m, "block_name_traits")
 		.def(pybind11::init<bl::block_name>())
 		.def(pybind11::init<bl::block_name const&>())
 		.def_readonly("name", &bl::block_name_traits::name)
 		.def_readonly("encoded", &bl::block_name_traits::encoded)
 		.def_readonly("id", &bl::block_name_traits::id)
-		.def_readonly("component", &bl::block_name_traits::component);
+		.def_readonly("component", &bl::block_name_traits::component)
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("__repr__", [](bl::block_name_traits const& v) {
+			return std::format(
+				"block_name_traits(name={}, encoded={}, id={}, "
+				"component={})",
+				repr(v.name), repr(v.encoded), repr(v.id),
+				repr(v.component)
+			);
+		});
 
-	pybind11::class_<bl::material_traits>(m, "material_traits")
+	pybind11::classh<bl::material_traits>(m, "material_traits")
 		.def(pybind11::init<bl::material>())
 		.def(pybind11::init<bl::material_traits const&>())
 		.def_readonly("name", &bl::material_traits::name)
-		.def_readonly("encoded", &bl::material_traits::encoded);
+		.def_readonly("encoded", &bl::material_traits::encoded)
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("__repr__", [](bl::material_traits const& v) {
+			return std::format(
+				"material_traits(name={}, encoded={})",
+				repr(v.name), repr(v.encoded)
+			);
+		});
 
-	pybind11::class_<bl::delay_interval_traits>(m, "delay_interval_traits")
+	pybind11::classh<bl::delay_interval_traits>(m, "delay_interval_traits")
 		.def(pybind11::init<bl::delay_interval>())
 		.def(pybind11::init<bl::delay_interval_traits const&>())
 		.def_readonly("name", &bl::delay_interval_traits::name)
-		.def_readonly("encoded", &bl::delay_interval_traits::encoded);
+		.def_readonly("encoded", &bl::delay_interval_traits::encoded)
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("__repr__", [](bl::delay_interval_traits const& v) {
+			return std::format(
+				"delay_interval_traits(name={}, encoded={})",
+				repr(v.name), repr(v.encoded)
+			);
+		});
 
-	pybind11::class_<bl::timer_interval_traits>(m, "timer_interval_traits")
+	pybind11::classh<bl::timer_interval_traits>(m, "timer_interval_traits")
 		.def(pybind11::init<bl::timer_interval>())
 		.def(pybind11::init<bl::timer_interval_traits const&>())
 		.def_readonly("name", &bl::timer_interval_traits::name)
-		.def_readonly("encoded", &bl::timer_interval_traits::encoded);
+		.def_readonly("encoded", &bl::timer_interval_traits::encoded)
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("__repr__", [](bl::timer_interval_traits const& v) {
+			return std::format(
+				"timer_interval_traits(name={}, encoded={})",
+				repr(v.name), repr(v.encoded)
+			);
+		});
 
-	pybind11::class_<bl::detection_shape_traits>(
+	pybind11::classh<bl::detection_shape_traits>(
 		m, "detection_shape_traits"
 	)
 		.def(pybind11::init<bl::detection_shape>())
 		.def(pybind11::init<bl::detection_shape_traits const&>())
 		.def_readonly("name", &bl::detection_shape_traits::name)
-		.def_readonly("encoded", &bl::detection_shape_traits::encoded);
+		.def_readonly("encoded", &bl::detection_shape_traits::encoded)
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("__repr__", [](bl::detection_shape_traits const& v) {
+			return std::format(
+				"detection_shape_traits(name={}, encoded={})",
+				repr(v.name), repr(v.encoded)
+			);
+		});
 
-	pybind11::class_<bl::vec3>(m, "vec3")
+	pybind11::classh<bl::vec3>(m, "vec3")
 		.def_readwrite("x", &bl::vec3::x)
 		.def_readwrite("y", &bl::vec3::y)
 		.def_readwrite("z", &bl::vec3::z)
@@ -337,13 +416,17 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init<std::uint8_t, std::uint8_t, std::uint8_t>())
 		.def(pybind11::init<std::uint8_t>())
 		.def(pybind11::init<std::array<char, 4>>())
-		.def(pybind11::self < pybind11::self)
-		.def(pybind11::self <= pybind11::self)
-		.def(pybind11::self > pybind11::self)
-		.def(pybind11::self >= pybind11::self)
-		.def("encode", &bl::vec3::encode);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("encode", &bl::vec3::encode)
+		.def("__repr__", [](bl::vec3 const& v) {
+			return std::format(
+				"vec3({}, {}, {})", repr(v.x), repr(v.y),
+				repr(v.z)
+			);
+		});
 
-	pybind11::class_<bl::rotation>(m, "rotation")
+	pybind11::classh<bl::rotation>(m, "rotation")
 		.def_readwrite("x", &bl::rotation::x)
 		.def_readwrite("y", &bl::rotation::y)
 		.def_readwrite("z", &bl::rotation::z)
@@ -354,34 +437,74 @@ PYBIND11_MODULE(pybl, m) {
 			std::uint_least8_t
 		>())
 		.def(pybind11::init<char>())
-		.def(pybind11::self < pybind11::self)
-		.def(pybind11::self <= pybind11::self)
-		.def(pybind11::self > pybind11::self)
-		.def(pybind11::self >= pybind11::self)
-		.def("encode", &bl::rotation::encode);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("encode", &bl::rotation::encode)
+		.def("__repr__", [](bl::rotation const& v) {
+			return std::format(
+				"rotation({}, {}, {})", repr(v.x), repr(v.y),
+				repr(v.z)
+			);
+		});
 
-	pybind11::class_<bl::delay_cfg>(m, "delay_cfg")
+	pybind11::classh<bl::double3>(m, "double3")
+		.def_readwrite("x", &bl::double3::x)
+		.def_readwrite("y", &bl::double3::y)
+		.def_readwrite("z", &bl::double3::z)
+		.def(pybind11::init())
+		.def(pybind11::init<bl::double3 const&>())
+		.def(pybind11::init<double, double, double>())
+		.def(pybind11::init<double>())
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("__repr__", [](bl::double3 const& v) {
+			return std::format(
+				"double3({}, {}, {})", repr(v.x), repr(v.y),
+				repr(v.z)
+			);
+		});
+
+	pybind11::classh<bl::delay_cfg>(m, "delay_cfg")
 		.def_readwrite("interval", &bl::delay_cfg::interval)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::delay_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::delay_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::delay_cfg::to_value)
+		.def("__repr__", [](bl::delay_cfg const& v) {
+			return std::format(
+				"delay_cfg(interval={})", repr(v.interval)
+			);
+		});
 
-	pybind11::class_<bl::timer_cfg>(m, "timer_cfg")
+	pybind11::classh<bl::timer_cfg>(m, "timer_cfg")
 		.def_readwrite("interval", &bl::timer_cfg::interval)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::timer_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::timer_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::timer_cfg::to_value)
+		.def("__repr__", [](bl::timer_cfg const& v) {
+			return std::format(
+				"timer_cfg(interval={})", repr(v.interval)
+			);
+		});
 
-	pybind11::class_<bl::text_cfg>(m, "text_cfg")
+	pybind11::classh<bl::text_cfg>(m, "text_cfg")
 		.def_readwrite("text", &bl::text_cfg::text)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::text_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::text_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::text_cfg::to_value)
+		.def("__repr__", [](bl::text_cfg const& v) {
+			return std::format("text_cfg(text={})", repr(v.text));
+		});
 
-	pybind11::class_<bl::legacy_kill_module_cfg>(
+	pybind11::classh<bl::legacy_kill_module_cfg>(
 		m, "legacy_kill_module_cfg"
 	)
 		.def_readwrite(
@@ -392,46 +515,89 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::legacy_kill_module_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::legacy_kill_module_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::legacy_kill_module_cfg::to_value)
+		.def("__repr__", [](bl::legacy_kill_module_cfg const& v) {
+			return std::format(
+				"legacy_kill_module_cfg(show_range={}, "
+				"damage={}, range={})",
+				repr(v.show_range), repr(v.damage),
+				repr(v.range)
+			);
+		});
 
-	pybind11::class_<bl::dip_switches_cfg>(m, "dip_switches_cfg")
+	pybind11::classh<bl::dip_switches_cfg>(m, "dip_switches_cfg")
 		.def_readwrite("val", &bl::dip_switches_cfg::val)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::dip_switches_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::dip_switches_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::dip_switches_cfg::to_value)
+		.def("__repr__", [](bl::dip_switches_cfg const& v) {
+			return std::format(
+				"dip_switches_cfg(val={})", repr(v.val)
+			);
+		});
 
-	pybind11::class_<bl::eeprom_cfg>(m, "eeprom_cfg")
+	pybind11::classh<bl::eeprom_cfg>(m, "eeprom_cfg")
 		.def_readwrite("mem", &bl::eeprom_cfg::mem)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::eeprom_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::eeprom_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::eeprom_cfg::to_value)
+		.def("__repr__", [](bl::eeprom_cfg const& v) {
+			return std::format("eeprom_cfg(mem={})", repr(v.mem));
+		});
 
-	pybind11::class_<bl::block_placer_cfg>(m, "block_placer_cfg")
+	pybind11::classh<bl::block_placer_cfg>(m, "block_placer_cfg")
 		.def_readwrite("name", &bl::block_placer_cfg::name)
 		.def_readwrite("rot", &bl::block_placer_cfg::rot)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::block_placer_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::block_placer_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::block_placer_cfg::to_value)
+		.def("__repr__", [](bl::block_placer_cfg const& v) {
+			return std::format(
+				"block_placer_cfg(name={}, rot={})",
+				repr(v.name), repr(v.rot)
+			);
+		});
 
-	pybind11::class_<bl::tnt_activator_cfg>(m, "tnt_activator_cfg")
+	pybind11::classh<bl::tnt_activator_cfg>(m, "tnt_activator_cfg")
 		.def_readwrite("show_range", &bl::tnt_activator_cfg::show_range)
 		.def_readwrite("range", &bl::tnt_activator_cfg::range)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::tnt_activator_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::tnt_activator_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::tnt_activator_cfg::to_value)
+		.def("__repr__", [](bl::tnt_activator_cfg const& v) {
+			return std::format(
+				"tnt_activator_cfg(show_range={}, range={})",
+				repr(v.show_range), repr(v.range)
+			);
+		});
 
-	pybind11::class_<bl::eeprom16_cfg>(m, "eeprom16_cfg")
+	pybind11::classh<bl::eeprom16_cfg>(m, "eeprom16_cfg")
 		.def_readwrite("mem", &bl::eeprom16_cfg::mem)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::eeprom16_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::eeprom16_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::eeprom16_cfg::to_value)
+		.def("__repr__", [](bl::eeprom16_cfg const& v) {
+			return std::format("eeprom16_cfg(mem={})", repr(v.mem));
+		});
 
-	pybind11::class_<bl::speaker_cfg>(m, "speaker_cfg")
+	pybind11::classh<bl::speaker_cfg>(m, "speaker_cfg")
 		.def_readwrite("looped", &bl::speaker_cfg::looped)
 		.def_readwrite("sound_id", &bl::speaker_cfg::sound_id)
 		.def_readwrite("vol", &bl::speaker_cfg::vol)
@@ -439,9 +605,19 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::speaker_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::speaker_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::speaker_cfg::to_value)
+		.def("__repr__", [](bl::speaker_cfg const& v) {
+			return std::format(
+				"speaker_cfg(looped={}, sound_id={}, vol={}, "
+				"pitch={})",
+				repr(v.looped), repr(v.sound_id), repr(v.vol),
+				repr(v.pitch)
+			);
+		});
 
-	pybind11::class_<bl::teleport_module_cfg>(m, "teleport_module_cfg")
+	pybind11::classh<bl::teleport_module_cfg>(m, "teleport_module_cfg")
 		.def_readwrite(
 			"show_range", &bl::teleport_module_cfg::show_range
 		)
@@ -450,9 +626,19 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::teleport_module_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::teleport_module_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::teleport_module_cfg::to_value)
+		.def("__repr__", [](bl::teleport_module_cfg const& v) {
+			return std::format(
+				"teleport_module_cfg(show_range={}, "
+				"tp_offset={}, range={})",
+				repr(v.show_range), repr(v.tp_offset),
+				repr(v.range)
+			);
+		});
 
-	pybind11::class_<bl::legacy_player_detector_cfg>(
+	pybind11::classh<bl::legacy_player_detector_cfg>(
 		m, "legacy_player_detector_cfg"
 	)
 		.def_readwrite(
@@ -467,9 +653,19 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::legacy_player_detector_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::legacy_player_detector_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::legacy_player_detector_cfg::to_value)
+		.def("__repr__", [](bl::legacy_player_detector_cfg const& v) {
+			return std::format(
+				"legacy_player_detector_cfg(show_range={}, "
+				"activation_perm={}, range={})",
+				repr(v.show_range), repr(v.activation_perm),
+				repr(v.range)
+			);
+		});
 
-	pybind11::class_<bl::http_transmitter_cfg>(m, "http_transmitter_cfg")
+	pybind11::classh<bl::http_transmitter_cfg>(m, "http_transmitter_cfg")
 		.def_readwrite(
 			"get_requests", &bl::http_transmitter_cfg::get_requests
 		)
@@ -481,9 +677,19 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::http_transmitter_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::http_transmitter_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::http_transmitter_cfg::to_value)
+		.def("__repr__", [](bl::http_transmitter_cfg const& v) {
+			return std::format(
+				"http_transmitter_cfg(get_requests={}, "
+				"get_interval={}, headers={}, url={})",
+				repr(v.get_requests), repr(v.get_interval),
+				repr(v.headers), repr(v.url)
+			);
+		});
 
-	pybind11::class_<bl::legacy_keypad_cfg>(m, "legacy_keypad_cfg")
+	pybind11::classh<bl::legacy_keypad_cfg>(m, "legacy_keypad_cfg")
 		.def_readwrite(
 			"unlock_on_enter_key",
 			&bl::legacy_keypad_cfg::unlock_on_enter_key
@@ -504,9 +710,21 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::legacy_keypad_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::legacy_keypad_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::legacy_keypad_cfg::to_value)
+		.def("__repr__", [](bl::legacy_keypad_cfg const& v) {
+			return std::format(
+				"legacy_keypad_cfg(unlock_on_enter_key={}, "
+				"unlocked_time={}, code_digits={}, "
+				"show_key_press={}, button_hold_time={})",
+				repr(v.unlock_on_enter_key),
+				repr(v.unlocked_time), repr(v.code_digits),
+				repr(v.show_key_press), repr(v.button_hold_time)
+			);
+		});
 
-	pybind11::class_<bl::precise_randomizer_cfg>(
+	pybind11::classh<bl::precise_randomizer_cfg>(
 		m, "precise_randomizer_cfg"
 	)
 		.def_readwrite(
@@ -516,23 +734,43 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::precise_randomizer_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::precise_randomizer_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::precise_randomizer_cfg::to_value)
+		.def("__repr__", [](bl::precise_randomizer_cfg const& v) {
+			return std::format(
+				"precise_randomizer_cfg(right_percentage={})",
+				repr(v.right_percentage)
+			);
+		});
 
-	pybind11::class_<bl::buzzer_cfg>(m, "buzzer_cfg")
+	pybind11::classh<bl::buzzer_cfg>(m, "buzzer_cfg")
 		.def_readwrite("pitch", &bl::buzzer_cfg::pitch)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::buzzer_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::buzzer_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::buzzer_cfg::to_value)
+		.def("__repr__", [](bl::buzzer_cfg const& v) {
+			return std::format(
+				"buzzer_cfg(pitch={})", repr(v.pitch)
+			);
+		});
 
-	pybind11::class_<bl::cake_cfg>(m, "cake_cfg")
+	pybind11::classh<bl::cake_cfg>(m, "cake_cfg")
 		.def_readwrite("val", &bl::cake_cfg::val)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::cake_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::cake_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::cake_cfg::to_value)
+		.def("__repr__", [](bl::cake_cfg const& v) {
+			return std::format("cake_cfg(val={})", repr(v.val));
+		});
 
-	pybind11::class_<bl::kill_module_cfg>(m, "kill_module_cfg")
+	pybind11::classh<bl::kill_module_cfg>(m, "kill_module_cfg")
 		.def_readwrite(
 			"show_detection_boundaries",
 			&bl::kill_module_cfg::show_detection_boundaries
@@ -558,9 +796,23 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::kill_module_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::kill_module_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::kill_module_cfg::to_value)
+		.def("__repr__", [](bl::kill_module_cfg const& v) {
+			return std::format(
+				"kill_module_cfg(show_detection_boundaries={}, "
+				"kill_when_touched={}, damage={}, "
+				"detection_size={}, detect_shape={}, "
+				"shape_orientation={}, shape_offset={})",
+				repr(v.show_detection_boundaries),
+				repr(v.kill_when_touched), repr(v.damage),
+				repr(v.detection_size), repr(v.detect_shape),
+				repr(v.shape_orientation), repr(v.shape_offset)
+			);
+		});
 
-	pybind11::class_<bl::player_detector_cfg>(m, "player_detector_cfg")
+	pybind11::classh<bl::player_detector_cfg>(m, "player_detector_cfg")
 		.def_readwrite(
 			"show_detection_boundaries",
 			&bl::player_detector_cfg::show_detection_boundaries
@@ -586,9 +838,23 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::player_detector_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::player_detector_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::player_detector_cfg::to_value)
+		.def("__repr__", [](bl::player_detector_cfg const& v) {
+			return std::format(
+				"player_detector_cfg(show_detection_boundaries="
+				"{}, activation_sel={}, detection_size={}, "
+				"detect_shape={}, shape_orientation={}, "
+				"shape_offset={})",
+				repr(v.show_detection_boundaries),
+				repr(v.activation_sel), repr(v.detection_size),
+				repr(v.detect_shape), repr(v.shape_orientation),
+				repr(v.shape_offset)
+			);
+		});
 
-	pybind11::class_<bl::keypad_cfg>(m, "keypad_cfg")
+	pybind11::classh<bl::keypad_cfg>(m, "keypad_cfg")
 		.def_readwrite(
 			"unlock_on_enter_key",
 			&bl::keypad_cfg::unlock_on_enter_key
@@ -604,9 +870,21 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init())
 		.def(pybind11::init<bl::keypad_cfg const&>())
 		.def(pybind11::init<std::string_view>())
-		.def("to_value", &bl::keypad_cfg::to_value);
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("to_value", &bl::keypad_cfg::to_value)
+		.def("__repr__", [](bl::keypad_cfg const& v) {
+			return std::format(
+				"keypad_cfg(unlock_on_enter_key={}, "
+				"unlocked_time={}, code_digits={}, "
+				"show_key_press={}, button_hold_time={})",
+				repr(v.unlock_on_enter_key),
+				repr(v.unlocked_time), repr(v.code_digits),
+				repr(v.show_key_press), repr(v.button_hold_time)
+			);
+		});
 
-	pybind11::class_<bl::block>(m, "block")
+	pybind11::classh<bl::block>(m, "block")
 		.def_readwrite("value", &bl::block::value)
 		.def_readwrite("name", &bl::block::name)
 		.def_readwrite("mat", &bl::block::mat)
@@ -623,18 +901,34 @@ PYBIND11_MODULE(pybl, m) {
 			"value"_a = "", "name"_a = bl::block_name(),
 			"mat"_a = bl::material::eDefault, "pos"_a = bl::vec3(),
 			"color"_a = bl::vec3(255), "rot"_a = bl::rotation(),
-			"activated"_a = false);
+			"activated"_a = false)
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("__repr__", [](bl::block const& v) {
+			return std::format(
+				"block(value={}, name={}, mat={}, pos={}, "
+				"color={}, rot={}, activated={})",
+				repr(v.value), repr(v.name), repr(v.mat),
+				repr(v.pos), repr(v.color), repr(v.rot),
+				repr(v.activated)
+			);
+		});
 
-	pybind11::class_<bl::unique_id>(m, "unique_id")
+	pybind11::classh<bl::unique_id>(m, "unique_id")
 		.def(pybind11::init())
 		.def(pybind11::init<bl::unique_id const&>())
 		.def_static("create", &bl::unique_id::create)
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
 		.def(pybind11::self < pybind11::self)
 		.def(pybind11::self <= pybind11::self)
 		.def(pybind11::self > pybind11::self)
-		.def(pybind11::self >= pybind11::self);
+		.def(pybind11::self >= pybind11::self)
+		.def("__repr__", [](bl::unique_id const& v) {
+			return "unique_id()";
+		});
 
-	pybind11::class_<bl::block_wire>(m, "block_wire")
+	pybind11::classh<bl::block_wire>(m, "block_wire")
 		.def_readwrite("from_blk", &bl::block_wire::from_blk)
 		.def_readwrite("to_blk", &bl::block_wire::to_blk)
 		.def_readwrite("from_con", &bl::block_wire::from_con)
@@ -644,14 +938,26 @@ PYBIND11_MODULE(pybl, m) {
 		.def(pybind11::init<bl::unique_id, bl::unique_id, char, char>(),
 			"from_blk"_a = bl::unique_id(),
 			"to_blk"_a = bl::unique_id(), "from_con"_a = 0,
-			"to_con"_a = 0);
+			"to_con"_a = 0)
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
+		.def("__repr__", [](bl::block_wire const& v) {
+			return std::format(
+				"block_wire(from_blk={}, to_blk={}, "
+				"from_con={}, to_con={})",
+				repr(v.from_blk), repr(v.to_blk),
+				repr(v.from_con), repr(v.to_con)
+			);
+		});
 
-	pybind11::class_<bl::emplacement>(m, "emplacement")
+	pybind11::classh<bl::emplacement>(m, "emplacement")
 		.def_readwrite("blks", &bl::emplacement::blks)
 		.def_readwrite("wires", &bl::emplacement::wires)
 		.def(pybind11::init())
 		.def(pybind11::init<bl::emplacement const&>())
 		.def(pybind11::init<std::string_view>())
+		.def(pybind11::self == pybind11::self)
+		.def(pybind11::self != pybind11::self)
 		.def("place",
 			pybind11::overload_cast<bl::block const&>(&bl::
 					emplacement::place))
@@ -661,38 +967,42 @@ PYBIND11_MODULE(pybl, m) {
 		.def("remove", &bl::emplacement::remove)
 		.def("disconnect", &bl::emplacement::disconnect)
 		.def("clear", &bl::emplacement::clear)
-		.def("save", &bl::emplacement::save);
+		.def("save", &bl::emplacement::save)
+		.def("__repr__", [](bl::emplacement const& v) {
+			return std::format(
+				"emplacement(blks={}, wires={})", repr(v.blks),
+				repr(v.wires)
+			);
+		});
 
-	m.def("decode_block_name", &bl::decode_block_name);
-	m.def("block_name_from_block_id", &bl::block_name_from_block_id);
-	m.def("decode_material", &bl::decode_material);
-	m.def("decode_delay_interval", &bl::decode_delay_interval);
-	m.def("decode_timer_interval", &bl::decode_timer_interval);
-	m.def("decode_detection_shape", &bl::decode_detection_shape);
-	m.def("encode_world_id", &bl::encode_world_id);
-	m.def("decode_world_id", &bl::decode_world_id);
-	m.def("encode_units", &bl::encode_units);
-	m.def("decode_units", &bl::decode_units);
-	m.def("encode62", &bl::encode62);
-	m.def("encode_bl64", &bl::encode_bl64);
-	m.def("encode_bl71", &bl::encode_bl71);
-	m.def("encode_bl75", &bl::encode_bl75);
-	m.def("encode_bl82", &bl::encode_bl82);
-	m.def("decode62", &bl::decode62);
-	m.def("decode_bl64", &bl::decode_bl64);
-	m.def("decode_bl71", &bl::decode_bl71);
-	m.def("decode_bl75", &bl::decode_bl75);
-	m.def("decode_bl82", &bl::decode_bl82);
-
-	auto cake{m.def_submodule("cake")};
-	cake.attr("e0") = bl::cake::e0;
-	cake.attr("e1") = bl::cake::e1;
-	cake.attr("e2") = bl::cake::e2;
-	cake.attr("e3") = bl::cake::e3;
-	cake.attr("e4") = bl::cake::e4;
-	cake.attr("e5") = bl::cake::e5;
-	cake.attr("e6") = bl::cake::e6;
-	cake.attr("e7") = bl::cake::e7;
+	m.def("traits", pybind11::overload_cast<bl::block_name>(bl::traits));
+	m.def("traits", pybind11::overload_cast<bl::material>(bl::traits));
+	m.def("traits",
+		pybind11::overload_cast<bl::delay_interval>(bl::traits));
+	m.def("traits",
+		pybind11::overload_cast<bl::timer_interval>(bl::traits));
+	m.def("traits",
+		pybind11::overload_cast<bl::detection_shape>(bl::traits));
+	m.def("decode_block_name", bl::decode_block_name);
+	m.def("block_name_from_block_id", bl::block_name_from_block_id);
+	m.def("decode_material", bl::decode_material);
+	m.def("decode_delay_interval", bl::decode_delay_interval);
+	m.def("decode_timer_interval", bl::decode_timer_interval);
+	m.def("decode_detection_shape", bl::decode_detection_shape);
+	m.def("encode_world_id", bl::encode_world_id);
+	m.def("decode_world_id", bl::decode_world_id);
+	m.def("encode_units", bl::encode_units);
+	m.def("decode_units", bl::decode_units);
+	m.def("encode62", bl::encode62);
+	m.def("encode_bl64", bl::encode_bl64);
+	m.def("encode_bl71", bl::encode_bl71);
+	m.def("encode_bl75", bl::encode_bl75);
+	m.def("encode_bl82", bl::encode_bl82);
+	m.def("decode62", bl::decode62);
+	m.def("decode_bl64", bl::decode_bl64);
+	m.def("decode_bl71", bl::decode_bl71);
+	m.def("decode_bl75", bl::decode_bl75);
+	m.def("decode_bl82", bl::decode_bl82);
 
 	auto con{m.def_submodule("con")};
 
@@ -736,19 +1046,17 @@ PYBIND11_MODULE(pybl, m) {
 	eXOR_Gate.attr("q") = bl::con::eXOR_Gate::q;
 
 	auto eCounter{con.def_submodule("eCounter")};
+	eCounter.attr("q") = bl::con::eCounter::q;
 	eCounter.attr("inc_out") = bl::con::eCounter::inc_out;
 	eCounter.attr("dec_out") = bl::con::eCounter::dec_out;
 	eCounter.attr("inc_in") = bl::con::eCounter::inc_in;
 	eCounter.attr("dec_in") = bl::con::eCounter::dec_in;
-	eCounter.attr("q0") = bl::con::eCounter::q0;
-	eCounter.attr("q1") = bl::con::eCounter::q1;
-	eCounter.attr("q2") = bl::con::eCounter::q2;
-	eCounter.attr("q3") = bl::con::eCounter::q3;
 	eCounter.attr("reset") = bl::con::eCounter::reset;
 
 	auto e8_Bit_Shifter_Counter{
 		con.def_submodule("e8_Bit_Shifter_Counter")
 	};
+	e8_Bit_Shifter_Counter.attr("q") = bl::con::e8_Bit_Shifter_Counter::q;
 	e8_Bit_Shifter_Counter.attr("left")
 		= bl::con::e8_Bit_Shifter_Counter::left;
 	e8_Bit_Shifter_Counter.attr("reset")
@@ -757,12 +1065,4 @@ PYBIND11_MODULE(pybl, m) {
 		= bl::con::e8_Bit_Shifter_Counter::output;
 	e8_Bit_Shifter_Counter.attr("right")
 		= bl::con::e8_Bit_Shifter_Counter::right;
-	e8_Bit_Shifter_Counter.attr("q7") = bl::con::e8_Bit_Shifter_Counter::q7;
-	e8_Bit_Shifter_Counter.attr("q6") = bl::con::e8_Bit_Shifter_Counter::q6;
-	e8_Bit_Shifter_Counter.attr("q5") = bl::con::e8_Bit_Shifter_Counter::q5;
-	e8_Bit_Shifter_Counter.attr("q4") = bl::con::e8_Bit_Shifter_Counter::q4;
-	e8_Bit_Shifter_Counter.attr("q3") = bl::con::e8_Bit_Shifter_Counter::q3;
-	e8_Bit_Shifter_Counter.attr("q2") = bl::con::e8_Bit_Shifter_Counter::q2;
-	e8_Bit_Shifter_Counter.attr("q1") = bl::con::e8_Bit_Shifter_Counter::q1;
-	e8_Bit_Shifter_Counter.attr("q0") = bl::con::e8_Bit_Shifter_Counter::q0;
 }

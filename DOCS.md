@@ -39,6 +39,10 @@ extended the encoded name format with the special characters `#` and `%`. When
 the savestring decoder finds one of these characters, it treats the following
 character as being part of the encoded name.
 
+The `Erreur` block has a block ID of `Error` in-game, however it is `0` in the
+code. This was done because a) it makes sense, and b) representing all block IDs
+as strings just for `Erreur` is a waste.
+
 There are some blocks that are not listed in the build tool but can be placed
 using other methods, like `Erreur` and the block names beginning with `_Legacy`.
 However there are some unlisted blocks that can't be placed at all. These are
@@ -66,6 +70,10 @@ or `eJunction_Block` is that I have no idea which restricted block corresponds
 to which block ID. Technically the enumerator values don't strictly have to
 correspond to block IDs, but I wanted to be consistent.
 
+Some blocks, specifically beams (`Beam 1x2`, `Beam 1x3`, etc.) have control
+characters (`\x02`, `\x03`, etc.) as their encoded names. This unfortunately
+means that you cannot encode/decode these blocks on some systems.
+
 ### Encoded positions, colors, and rotations
 
 The trouble is that I kind of forgot/don't fully understand how the encoding
@@ -76,8 +84,7 @@ and that's what matters.
 ### Encoded materials
 
 Encoded materials are really simple. They're just characters with a 1:1
-correspondence to decoded materials. Go have a look in `material_db.txt` to see
-what I mean.
+correspondence to decoded materials, which you can see in `material_db.txt`.
 
 ### Values
 
@@ -89,8 +96,8 @@ buttons, values are not used and instead a more boolean mechanism is used:
 activated(-ness). We'll get to that later. For now though, we're interested in
 values.
 
-Values extend upon the basic encoding format I showed you earlier and begin with
-a `/` (slash):
+Values extend upon the basic encoding format shown earlier and begin with a `/`
+(slash):
 
 ```text
 basic-encoding ["/" value]
@@ -113,7 +120,7 @@ connections.
 
 World IDs are encoded using a positional number system. It is not base-10
 though. It is base-71. The bl library provides the `bl::encode_bl71()` and
-`bl::decode_bl71()` for encoding and decoding these base-71 digits.
+`bl::decode_bl71()` functions for encoding and decoding these base-71 digits.
 
 The character set for these base-71 digits is called "BL71" which stands for
 "Build Logic (character set) 71", for lack of a better name. Note that the name
@@ -229,4 +236,104 @@ Where `len` represents the length of `contents`. `len` is encoded in the same
 format as world IDs. I personally call the `len` part surrounded by `|` and `~`
 the *extended field length*.
 
-TODO: explain other value encoding formats
+### Other formats
+
+Of course, not all blocks use the field-style format for their values.
+Generally, blocks that do not have configurations use their own unique format.
+Here's a list of them:
+
+- `Delay`s:
+  The format for delay blocks is trivial: a single character representing the
+  encoded delay interval.
+- `Timer`s:
+  Basically the same as delay blocks.
+- Signs and `Text Button`s:
+  The value is equal to the text written on the sign/button, but with one twist:
+  semicolons are automatically converted to Greek question marks. This is
+  because semicolons have a special meaning (block terminator) so something else
+  has to be used instead.
+- `Dip Switches`'s:
+  This is also trivial: the block value is equal to the hexadecimal value of the
+  switches.
+- `EEPROM`s:
+  EEPROMs are more interesting. Their values consist of address-value pairs,
+  like this:
+
+  ```text
+  address value
+  ```
+
+  `address` and `value` are encoded like world IDs and are zero-padded. Notably,
+  the addresses and values are stored in the reverse bit order; for example an
+  address like `0101` is actually represented as `1010` in the block value.
+- `Block Placer`s:
+  Block placers remember the type and the rotation of the last block they
+  placed. This memory is stored in the value, of which the following format is
+  utilized:
+
+  ```text
+  block-id encoded-rotation
+  ```
+
+  `block-id` and `encoded-rotation` are what you think they are. For `Erreur`
+  blocks, `block-id` is equal to `Error`.
+- `16 Bit EEPROM`s:
+  Basically the same as regular 8-bit EEPROMs except the zero-pad width is
+  different (2 for 8-bit EEPROMs, 3 for 16-bit EEPROMs).
+- `Teleport Module A`s and `Teleport Module B`s:
+  The usual field-style value format is used. However, the teleport offset is
+  represented as one field, whose `contents` look like this:
+
+  ```text
+  x " " y " " z
+  ```
+
+  Where `x`, `y`, and `z` are the teleport offset components (converted into
+  strings).
+- `Buzzer`s:
+  Trivial: a single character is used to represent the encoded pitch.
+- `Cake`s:
+  Combinations of cake slices are represented by a 8-bit integer. The value of a
+  cake is the world ID encoding of the integer.
+- `Kill Module`s:
+  The fields representing 3D values, such as the detection size, have the
+  following format:
+
+  ```text
+  x "," y "," z
+  ```
+
+  `x`, `y`, and `z` have the following format:
+
+  ```text
+  ["-"] integer-part ["\x02" fractional-part]
+  ```
+
+  `integer-part` and `fractional-part` are base-75 encoded numbers (using, you
+  guessed it, the *BL75* character set). These base-75 numbers are called
+  *units* in the code, for lack of a better name.
+
+  When decoded, `integer-part` and `fractional-part` represent the integer and
+  fractional parts of a decimal number, respectively. Note that
+  `fractional-part` is reversed, so `123.456` would actually have an unencoded
+  `fractional-part` of `654`. Tomtom probably did this to handle cases like
+  `42.001`, as having a `fractional-part` of `001` would lose information (is it
+  `1` or `001`?).
+
+  The optional `-` determines whether the number is positive or negative.
+
+  Just like with beam blocks, the `\x02` control character being used as the
+  encoded decimal separator may cause problems on some systems.
+- `Player Detector`s:
+  The 3D value encoding is the same as in kill modules.
+- `Keypad`s:
+  Now here comes the fun part. The field for the encoded code digits consists of
+  chunks delimited by `:`s (colons). Each chunk is a world ID encoded integer.
+  When decoded, it has the following format:
+
+  ```text
+  "1" chunk-digits
+  ```
+
+  `chunk-digits` are the code digits for the chunk. The unencoded code digits
+  for a keypad are simply the concatenation of the `chunk-digits`'s.

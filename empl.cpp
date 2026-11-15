@@ -59,7 +59,7 @@ bl::emplacement::emplacement(std::string_view src) {
 		info.name = decode_block_name(encoded_name.data());
 		info.pos = encoded.read<4>().value();
 
-		auto traits{block_name_traits(info.name)};
+		auto blk_traits{traits(info.name)};
 
 		// Let's say that we have a block `G$BwfA3`, where the rotation
 		// and material were specified but the color was not. Well,
@@ -77,9 +77,7 @@ bl::emplacement::emplacement(std::string_view src) {
 		// used instead, which is correct. Then...
 		info.color = encoded.read<4>().value_or(vec3(255).encode());
 
-		auto default_encoded_mat{
-			material_traits(material::eDefault).encoded
-		};
+		auto default_encoded_mat{traits(material::eDefault).encoded};
 
 		// ...the encoded material would be read successfuly because `3`
 		// is enough to decode it into a material. This results in the
@@ -108,7 +106,7 @@ bl::emplacement::emplacement(std::string_view src) {
 			if (value_cur.eof()) { break; }
 
 			if (value_cur.read_single() == '/'
-				&& !traits.component
+				&& !blk_traits.component
 				&& is_one_of(value_cur.peek_single(), "=^")) {
 				value_cur.read_single();
 			}
@@ -261,10 +259,10 @@ std::string bl::emplacement::save() const {
 	std::string out{};
 
 	for (auto const& [id, blk]: this->blks) {
-		auto traits{block_name_traits(blk.name)};
+		auto blk_traits{traits(blk.name)};
 
 		// Encoded name.
-		out += traits.encoded;
+		out += blk_traits.encoded;
 
 		// Then the position.
 		out.append(blk.pos.encode().data(), 4);
@@ -277,7 +275,7 @@ std::string bl::emplacement::save() const {
 			|| blk.color != vec3(255)
 			|| blk.mat != material::eDefault
 			|| !blk.value.empty()
-			|| traits.component) {
+			|| blk_traits.component) {
 			out += blk.rot.encode();
 		}
 
@@ -290,13 +288,13 @@ std::string bl::emplacement::save() const {
 		// can specify the rotation and the material but not the color,
 		// and it'll still work.
 		if (blk.mat != material::eDefault) {
-			out += material_traits(blk.mat).encoded;
+			out += traits(blk.mat).encoded;
 		}
 
 		if (!blk.value.empty()) {
 			// Values begin with a `/`.
 			out += '/';
-			if (traits.component) {
+			if (blk_traits.component) {
 				out += blk.value;
 			} else {
 				// Non-component blocks need `=`s and `^`s to be
@@ -309,7 +307,7 @@ std::string bl::emplacement::save() const {
 			}
 		}
 
-		if (!traits.component) {
+		if (!blk_traits.component) {
 			out += ';';
 			continue;
 		}

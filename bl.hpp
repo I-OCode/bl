@@ -6,22 +6,43 @@
 #include <map>
 #include <unordered_map>
 
-/// @brief
-///   The main namespace for the bl library. For a thorough explanation of how
-///   Build Logic's savestring format works, see the `DOCS.md` file.
+#ifdef BL_FORMATTER_SPECIALIZATIONS
+	#include <format>
+#endif
+
+/// \brief
+///  The main namespace for the bl library. For a thorough explanation of how
+///  Build Logic's savestring format works, see the `DOCS.md` file.
 namespace bl {
 	// See https://semver.org/
 
 	inline constexpr unsigned major{0};
-	inline constexpr unsigned minor{8};
-	inline constexpr unsigned patch{2};
+	inline constexpr unsigned minor{9};
+	inline constexpr unsigned patch{0};
 
-	/// @brief
-	///   Namespace dedicated to connectors, for convenience. This way you
-	///   can type `bl::con::eAND_Gate::A` instead of `'1'`.
+	/// \brief
+	///  Array of cake slices, for convenience. Bitwise OR these slices
+	///  together to make combinations of slices, which you can then put
+	///  into `bl::cake_cfg`.
+	///
+	///  The slices are in clockwise order when viewing a default rotation
+	///  cake along the positive Z axis.
+	inline constexpr std::array<std::uint8_t, 8> cake{
+		1 << 5, 1 << 3, 1 << 4, 1 << 1, 1 << 2, 1 << 7, 1 << 0, 1 << 6
+	};
+
+	/// \brief
+	///  Namespace dedicated to connectors, for convenience. This way you
+	///  can type `bl::con::eAND_Gate::a` instead of `'1'`.
 	namespace con {}
 
-	/// @brief Block names.
+	/// \brief Block names.
+	/// \note
+	///  `bl::block_name::eErreur` has a block ID of 0. See `DOCS.md` for
+	///  why.
+	/// \note
+	///  Beam blocks may contain control characters when encoded, which can
+	///  be problematic. See `DOCS.md` for details.
 	enum class block_name {
 		// Fun fact about why these enum names begin with `e`:
 		//
@@ -213,28 +234,31 @@ namespace bl {
 		eCake,			 ///< Cake
 		eComplex_Number_Counter, ///< Complex Number Counter
 		e_unknown_180_,
-		e8_Bit_Randomizer,   ///< 8 Bit Randomizer
-		ePrecise_Randomizer, ///< Precise Randomizer
+		e8_Bit_Synchronous_Randomizer, ///< 8 Bit Synchronous Randomizer
+		ePrecise_Synchronous_Randomizer, ///< Precise Synchronous
+						 ///< Randomizer
 		e_unknown_183_,
-		eSlab_Spawn,	  ///< Slab Spawn
-		eCheckpoint,	  ///< Checkpoint
-		eSlab_Checkpoint, ///< Slab Checkpoint
-		eSpotlight,	  ///< Spotlight
-		e_unknown_188_,
-		e_unknown_189_,
-		e_unknown_190_,
-		e_unknown_191_,
-		e_unknown_192_,
-		eRGB2_Phosphor_Light, ///< RGB2 Phosphor Light
-		e8_Bit_Shift_Register ///< 8 Bit Shift Register
+		eSlab_Spawn,		 ///< Slab Spawn
+		eCheckpoint,		 ///< Checkpoint
+		eSlab_Checkpoint,	 ///< Slab Checkpoint
+		eSpotlight,		 ///< Spotlight
+		eBeam_1x2,		 ///< Beam 1x2
+		eBeam_1x3,		 ///< Beam 1x3
+		eBeam_1x5,		 ///< Beam 1x5
+		eBeam_1x6,		 ///< Beam 1x6
+		eBeam_1x8,		 ///< Beam 1x8
+		eRGB2_Phosphor_Light,	 ///< RGB2 Phosphor Light
+		e8_Bit_Shift_Register,	 ///< 8 Bit Shift Register
+		eSynchronous_Randomizer, ///< Synchronous Randomizer
+		ePrecise_Randomizer	 ///< Precise Randomizer
 	};
 
-	/// @brief Block materials.
-	/// @note
-	///   `eCobblestone` and `eAerogel` aren't listed in the game's material
-	///   selector, so I had to improvise the names myself. A material named
-	///   "Cobblestone" does exist in the world baseplate material selector
-	///   though, so I guess the improvisation worked out for that at least.
+	/// \brief Block materials.
+	/// \note
+	///  `eCobblestone` and `eAerogel` aren't listed in the game's material
+	///  selector, so I had to improvise the names myself. A material named
+	///  "Cobblestone" does exist in the world baseplate material selector
+	///  though, so I guess the improvisation worked out for that at least.
 	enum class material {
 		eDefault,	 ///< Default
 		eGlass,		 ///< Glass
@@ -258,7 +282,7 @@ namespace bl {
 		eAerogel	 ///< Aerogel
 	};
 
-	/// @brief Configurations of the `Delay` block.
+	/// \brief Configurations of the `Delay` block.
 	enum class delay_interval {
 		e0_01s, ///< 0.01s
 		e0_05s, ///< 0.05s
@@ -269,7 +293,7 @@ namespace bl {
 		e5s	///< 5s
 	};
 
-	/// @brief Configurations of the `Timer` block.
+	/// \brief Configurations of the `Timer` block.
 	enum class timer_interval {
 		e0_05s, ///< 0.05s
 		e0_1s,	///< 0.1s
@@ -285,7 +309,7 @@ namespace bl {
 		e300s	///< 300s
 	};
 
-	/// @brief Detection shape for `Kill Module`s and `Player Detector`s.
+	/// \brief Detection shape for `Kill Module`s and `Player Detector`s.
 	enum class detection_shape {
 		eSphere,   ///< Sphere
 		eBox,	   ///< Box
@@ -294,9 +318,9 @@ namespace bl {
 		ePyramid   ///< Pyramid
 	};
 
-	/// @brief
-	///   Some constant properties and info that is associated with every
-	///   block name.
+	/// \brief
+	///  Some constant properties and info that is associated with every
+	///  block name.
 	class block_name_traits {
 	private:
 		block_name_traits(
@@ -317,11 +341,6 @@ namespace bl {
 		bool const component{}; ///< `true` if the block is a component,
 					///< `false` otherwise.
 
-		/// @note
-		///   For `bl::block_name::eErreur`, a block ID of `0` is
-		///   returned in the traits. Technically the block ID is
-		///   `Error` but I'd say `0` makes more sense, and I did not
-		///   want to make all block IDs strings to make `Error` work.
 		block_name_traits(block_name name_):
 			block_name_traits(doit(name_)) {}
 
@@ -329,9 +348,9 @@ namespace bl {
 		operator==(block_name_traits const&) const noexcept = default;
 	};
 
-	/// @brief
-	///   Some constant properties and info that is associated with every
-	///   material.
+	/// \brief
+	///  Some constant properties and info that is associated with every
+	///  material.
 	class material_traits {
 	private:
 		material_traits(std::string_view name_, char encoded_) noexcept:
@@ -349,9 +368,9 @@ namespace bl {
 		operator==(material_traits const&) const noexcept = default;
 	};
 
-	/// @brief
-	///   Some constant properties and info that is associated with every
-	///   delay interval.
+	/// \brief
+	///  Some constant properties and info that is associated with every
+	///  delay interval.
 	class delay_interval_traits {
 	private:
 		delay_interval_traits(
@@ -373,9 +392,9 @@ namespace bl {
 			= default;
 	};
 
-	/// @brief
-	///   Some constant properties and info that is associated with every
-	///   timer interval.
+	/// \brief
+	///  Some constant properties and info that is associated with every
+	///  timer interval.
 	class timer_interval_traits {
 	private:
 		timer_interval_traits(
@@ -397,9 +416,9 @@ namespace bl {
 			= default;
 	};
 
-	/// @brief
-	///   Some constant properties and info that is associated with every
-	///   detection shape.
+	/// \brief
+	///  Some constant properties and info that is associated with every
+	///  detection shape.
 	class detection_shape_traits {
 	private:
 		detection_shape_traits(
@@ -421,9 +440,9 @@ namespace bl {
 			= default;
 	};
 
-	/// @brief
-	///   Represents a 3D position in the Build Logic world or a R8G8B8
-	///   color. The Build Logic world is 256x256x256, by the way.
+	/// \brief
+	///  Represents a 3D position in the Build Logic world or a R8G8B8
+	///  color. The Build Logic world is 256x256x256, by the way.
 	class vec3 {
 	public:
 		union {
@@ -443,23 +462,23 @@ namespace bl {
 
 		vec3() noexcept = default;
 
-		/// @brief Constructor.
-		/// @param[in] a First component.
-		/// @param[in] b Second component.
-		/// @param[in] c Third component.
+		/// \brief Constructor.
+		/// \param[in] a First component.
+		/// \param[in] b Second component.
+		/// \param[in] c Third component.
 		vec3(std::uint8_t a, std::uint8_t b, std::uint8_t c) noexcept:
 			x{a}, y{b}, z{c} {}
 
-		/// @brief
-		///   Shorthand constructor for filling the entire vector to a
-		///   single value.
-		/// @param[in] v The value.
+		/// \brief
+		///  Shorthand constructor for filling the entire vector to a
+		///  single value.
+		/// \param[in] v The value.
 		vec3(std::uint8_t v) noexcept: vec3(v, v, v) {}
 
-		/// @brief
-		///   Constructor to create the vector from an encoded
-		///   position/color.
-		/// @param[in] v The encoded value.
+		/// \brief
+		///  Constructor to create the vector from an encoded
+		///  position/color.
+		/// \param[in] v The encoded value.
 		vec3(std::array<char, 4> v);
 
 		bool operator==(vec3 const& v) const noexcept {
@@ -468,26 +487,21 @@ namespace bl {
 				&& this->z == v.z;
 		}
 
-		auto operator<=>(vec3 const& v) const noexcept {
-			return std::tie(this->x, this->y, this->z)
-				<=> std::tie(v.x, v.y, v.z);
-		}
-
+		/// \brief Encode the vector.
+		/// \returns The encoded vector.
 		std::array<char, 4> encode() const;
 	};
 }
 
-namespace std {
-	template<>
-	struct hash<bl::vec3> {
-		std::size_t operator()(bl::vec3 const& v) const {
-			return v.z << 16 | v.y << 8 | v.x;
-		}
-	};
-}
+template<>
+struct std::hash<bl::vec3> {
+	std::size_t operator()(bl::vec3 const& v) const {
+		return v.z << 16 | v.y << 8 | v.x;
+	}
+};
 
 namespace bl {
-	/// @brief The rotation of a block, measured in right angles.
+	/// \brief The rotation of a block, measured in right angles.
 	class rotation {
 	public:
 		std::uint_least8_t x{}; ///< X-axis. Each unit is worth 90
@@ -499,90 +513,115 @@ namespace bl {
 
 		rotation() noexcept = default;
 
-		/// @brief Constructor.
-		/// @param[in] a First component.
-		/// @param[in] b Second component.
-		/// @param[in] c Third component.
+		/// \brief Constructor.
+		/// \param[in] a First component.
+		/// \param[in] b Second component.
+		/// \param[in] c Third component.
 		rotation(
 			std::uint_least8_t a, std::uint_least8_t b,
 			std::uint_least8_t c
 		) noexcept: x{a}, y{b}, z{c} {}
 
-		/// @brief Construct the rotation from an encoded rotation.
-		/// @param[in] v The encoded value to decode.
+		/// \brief Construct the rotation from an encoded rotation.
+		/// \param[in] v The encoded value to decode.
 		rotation(char v);
 
-		auto operator<=>(rotation const&) const noexcept = default;
+		bool operator==(rotation const&) const noexcept = default;
 
+		/// \brief Encode the rotation.
+		/// \returns The encoded rotation.
 		char encode() const;
 	};
 }
 
-namespace std {
-	template<>
-	struct hash<bl::rotation> {
-		std::size_t operator()(bl::rotation const& v) const {
-			return v.z << 4 | v.y << 2 | v.x;
-		}
-	};
-}
+template<>
+struct std::hash<bl::rotation> {
+	std::size_t operator()(bl::rotation const& v) const {
+		return v.z << 4 | v.y << 2 | v.x;
+	}
+};
 
 namespace bl {
-	/// @brief Configuration for `Delay`s.
+	/// \brief Basic 3D vector with `double` components.
+	class double3 {
+	public:
+		double x; ///< X-axis.
+		double y; ///< Y-axis.
+		double z; ///< Z-axis.
+
+		double3() noexcept = default;
+
+		/// \brief Constructor.
+		/// \param[in] a First component.
+		/// \param[in] b Second component.
+		/// \param[in] c Third component.
+		double3(double a, double b, double c) noexcept:
+			x{a}, y{b}, z{c} {}
+
+		/// \brief
+		///  Shorthand constructor for filling the entire vector to a
+		///  single value.
+		/// \param[in] v The value.
+		double3(double v) noexcept: double3(v, v, v) {}
+
+		bool operator==(double3 const&) const noexcept = default;
+	};
+
+	/// \brief Configuration for `Delay`s.
 	class delay_cfg {
 	public:
 		delay_interval interval{delay_interval::e0_1s}; ///< Interval.
 
 		delay_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		delay_cfg(std::string_view v);
 
 		bool operator==(delay_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Timer`s.
+	/// \brief Configuration for `Timer`s.
 	class timer_cfg {
 	public:
 		timer_interval interval{timer_interval::e1s}; ///< Interval.
 
 		timer_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		timer_cfg(std::string_view v);
 
 		bool operator==(timer_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for signs and text buttons.
+	/// \brief Configuration for signs and `Text Button`s.
 	class text_cfg {
 	public:
 		std::string text{}; ///< Text.
 
 		text_cfg() = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		text_cfg(std::string_view v);
 
 		bool operator==(text_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `_Legacy Kill Module`s.
+	/// \brief Configuration for `_Legacy Kill Module`s.
 	class legacy_kill_module_cfg {
 	public:
 		bool show_range{};   ///< Show Range
@@ -591,56 +630,56 @@ namespace bl {
 
 		legacy_kill_module_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		legacy_kill_module_cfg(std::string_view v);
 
 		bool operator==(legacy_kill_module_cfg const&) const noexcept
 			= default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Dip Switches`.
+	/// \brief Configuration for `Dip Switches`.
 	class dip_switches_cfg {
 	public:
 		std::uint_least8_t val{};
 
 		dip_switches_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		dip_switches_cfg(std::string_view v);
 
 		bool
 		operator==(dip_switches_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `EEPROM`s.
+	/// \brief Configuration for `EEPROM`s.
 	class eeprom_cfg {
 	public:
 		std::unordered_map<std::uint8_t, std::uint8_t> mem{};
 
 		eeprom_cfg() = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		eeprom_cfg(std::string_view v);
 
 		bool operator==(eeprom_cfg const&) const = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Block Placer`s.
+	/// \brief Configuration for `Block Placer`s.
 	class block_placer_cfg {
 	public:
 		block_name name{block_name::eBlock}; ///< Block name.
@@ -648,19 +687,19 @@ namespace bl {
 
 		block_placer_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		block_placer_cfg(std::string_view v);
 
 		bool
 		operator==(block_placer_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `TNT Activator`s.
+	/// \brief Configuration for `TNT Activator`s.
 	class tnt_activator_cfg {
 	public:
 		bool show_range{};  ///< Show Range
@@ -668,37 +707,37 @@ namespace bl {
 
 		tnt_activator_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		tnt_activator_cfg(std::string_view v);
 
 		bool
 		operator==(tnt_activator_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `16 Bit EEPROM`s.
+	/// \brief Configuration for `16 Bit EEPROM`s.
 	class eeprom16_cfg {
 	public:
 		std::unordered_map<std::uint16_t, std::uint16_t> mem{};
 
 		eeprom16_cfg() = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		eeprom16_cfg(std::string_view v);
 
 		bool operator==(eeprom16_cfg const&) const = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Speaker`s.
+	/// \brief Configuration for `Speaker`s.
 	class speaker_cfg {
 	public:
 		bool looped{true};			 ///< Looped
@@ -708,40 +747,40 @@ namespace bl {
 
 		speaker_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		speaker_cfg(std::string_view v);
 
 		bool operator==(speaker_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Teleport Module A`s and
+	/// \brief Configuration for `Teleport Module A`s and
 	///        `Teleport Module B`s.
 	class teleport_module_cfg {
 	public:
-		bool show_range{false};		   ///< Show Range
-		std::array<double, 3> tp_offset{}; ///< TP Offset
-		double range{13.33};		   ///< Range
+		bool show_range{false}; ///< Show Range
+		double3 tp_offset{};	///< TP Offset
+		double range{13.33};	///< Range
 
 		teleport_module_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		teleport_module_cfg(std::string_view v);
 
 		bool
 		operator==(teleport_module_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `_Legacy Player Detector`s.
+	/// \brief Configuration for `_Legacy Player Detector`s.
 	class legacy_player_detector_cfg {
 	public:
 		bool show_range{};		///< Show Range
@@ -750,20 +789,20 @@ namespace bl {
 
 		legacy_player_detector_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		legacy_player_detector_cfg(std::string_view v);
 
 		bool operator==(
 			legacy_player_detector_cfg const&
 		) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `HTTP Transmitter`s.
+	/// \brief Configuration for `HTTP Transmitter`s.
 	class http_transmitter_cfg {
 	public:
 		bool get_requests{};	  ///< GET Requests
@@ -773,19 +812,19 @@ namespace bl {
 
 		http_transmitter_cfg() = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		http_transmitter_cfg(std::string_view v);
 
 		bool operator==(http_transmitter_cfg const&) const noexcept
 			= default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `_Legacy Keypad`s.
+	/// \brief Configuration for `_Legacy Keypad`s.
 	class legacy_keypad_cfg {
 	public:
 		bool unlock_on_enter_key{}; ///< Unlock on Enter Key
@@ -797,34 +836,36 @@ namespace bl {
 
 		legacy_keypad_cfg() = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		legacy_keypad_cfg(std::string_view v);
 
 		bool
 		operator==(legacy_keypad_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Precise Randomizer`s.
+	/// \brief
+	///  Configuration for `Precise Randomizer`s and
+	///  `Precise Synchronous Randomizer`s.
 	class precise_randomizer_cfg {
 	public:
 		double right_percentage{50.0}; ///< Right Percentage
 
 		precise_randomizer_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		precise_randomizer_cfg(std::string_view v);
 
 		bool operator==(precise_randomizer_cfg const&) const noexcept
 			= default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
@@ -834,111 +875,97 @@ namespace bl {
 
 		buzzer_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		buzzer_cfg(std::string_view v);
 
 		bool operator==(buzzer_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Cake`s.
+	/// \brief Configuration for `Cake`s.
 	class cake_cfg {
 	public:
 		std::uint8_t val{0xFF};
 
 		cake_cfg() noexcept = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		cake_cfg(std::string_view v);
 
 		bool operator==(cake_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Kill Module`s.
-	/// @warning
-	///   I don't know how kill modules and player detectors encode decimal
-	///   values in `Detection Size`, `Shape Orientation`, etc. If a kill
-	///   module or player detector with decimal coordinate values like that
-	///   is loaded, everything will explode (maybe). Negative numbers are
-	///   OK though.
+	/// \brief Configuration for `Kill Module`s.
 	class kill_module_cfg {
 	public:
 		bool show_detection_boundaries{}; ///< Show Detection Boundaries
 		bool kill_when_touched{};	  ///< Kill When Touched
 		double damage{25.0};		  ///< Damages
-		std::array<double, 3> detection_size{
-			15.0, 15.0, 15.0
-		}; ///< Detection Size in Blocks
+		double3 detection_size{15.0, 15.0, 15.0}; ///< Detection Size in
+							  ///< Blocks
 		detection_shape detect_shape{
 			detection_shape::eSphere
 		}; ///< Detection Shape
-		std::array<double, 3> shape_orientation{}; ///< Shape
-							   ///< Orientation
-							   ///< (degrees)
-		std::array<double, 3> shape_offset{}; ///< Shape Offset in
-						      ///< Blocks
+		double3 shape_orientation{}; ///< Shape Orientation (degrees)
+		double3 shape_offset{};	     ///< Shape Offset in Blocks
 
 		kill_module_cfg() = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		kill_module_cfg(std::string_view v);
 
 		bool
 		operator==(kill_module_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
+		/// \note
+		///  The value may contain control characters which can be
+		///  problematic. See `DOCS.md` for details.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Player Detector`s.
-	/// @warning
-	///   I don't know how kill modules and player detectors encode decimal
-	///   values in `Detection Size`, `Shape Orientation`, etc. If a kill
-	///   module or player detector with decimal coordinate values like that
-	///   is loaded, everything will explode (maybe). Negative numbers are
-	///   OK though.
+	/// \brief Configuration for `Player Detector`s.
 	class player_detector_cfg {
 	public:
 		bool show_detection_boundaries{}; ///< Show Detection Boundaries
 		std::string activation_sel{"@perm>=2"}; ///< Activation Selector
-		std::array<double, 3> detection_size{
-			15.0, 15.0, 15.0
-		}; ///< Detection Size in Blocks
+		double3 detection_size{15.0, 15.0, 15.0}; ///< Detection Size in
+							  ///< Blocks
 		detection_shape detect_shape{
 			detection_shape::eSphere
 		}; ///< Detection Shape
-		std::array<double, 3> shape_orientation{}; ///< Shape
-							   ///< Orientation
-							   ///< (degrees)
-		std::array<double, 3> shape_offset{}; ///< Shape Offset in
-						      ///< Blocks
+		double3 shape_orientation{}; ///< Shape Orientation (degrees)
+		double3 shape_offset{};	     ///< Shape Offset in  Blocks
 
 		player_detector_cfg() = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		player_detector_cfg(std::string_view v);
 
 		bool
 		operator==(player_detector_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
+		/// \note
+		///  The value may contain control characters which can be
+		///  problematic. See `DOCS.md` for details.
 		std::string to_value() const;
 	};
 
-	/// @brief Configuration for `Keypad`s.
+	/// \brief Configuration for `Keypad`s.
 	class keypad_cfg {
 	public:
 		bool unlock_on_enter_key{true}; ///< Unlock on Enter Key
@@ -950,18 +977,18 @@ namespace bl {
 
 		keypad_cfg() = default;
 
-		/// @brief Construct from a value.
-		/// @param[in] v A value.
+		/// \brief Construct from a value.
+		/// \param[in] v A value.
 		keypad_cfg(std::string_view v);
 
 		bool operator==(keypad_cfg const&) const noexcept = default;
 
-		/// @brief Convert the configuration to a value.
-		/// @returns The stringified configuration.
+		/// \brief Convert the configuration to a value.
+		/// \returns The stringified configuration.
 		std::string to_value() const;
 	};
 
-	/// @brief Represents the saved state of a block.
+	/// \brief Represents the saved state of a block.
 	class block {
 	public:
 		std::string value{};		  ///< Value.
@@ -975,9 +1002,9 @@ namespace bl {
 		bool operator==(block const&) const noexcept = default;
 	};
 
-	/// @brief
-	///   Class that stores an "ID" that is unique for every object of this
-	///   class created with `bl::unique_id::create()`.
+	/// \brief
+	///  Class that stores an "ID" that is unique for every object of this
+	///  class created with `bl::unique_id::create()`.
 	class unique_id {
 	private:
 		// `_a` is the least significant and `_d` is the most
@@ -1011,17 +1038,15 @@ namespace bl {
 	};
 }
 
-namespace std {
-	template<>
-	struct hash<bl::unique_id> {
-		std::size_t operator()(bl::unique_id const& v) const {
-			return v.hash();
-		}
-	};
-}
+template<>
+struct std::hash<bl::unique_id> {
+	std::size_t operator()(bl::unique_id const& v) const {
+		return v.hash();
+	}
+};
 
 namespace bl {
-	/// @brief Wires.
+	/// \brief Wires.
 	class block_wire {
 	public:
 		unique_id from_blk{}; ///< The source block of the wire.
@@ -1032,9 +1057,9 @@ namespace bl {
 		bool operator==(block_wire const&) const noexcept = default;
 	};
 
-	/// @brief
-	///   Emplacements. This represents the saved state of an entire Build
-	///   Logic world.
+	/// \brief
+	///  Emplacements. This represents the saved state of an entire Build
+	///  Logic world.
 	class emplacement {
 	public:
 		std::unordered_map<unique_id, block> blks{}; ///< Blocks.
@@ -1042,266 +1067,300 @@ namespace bl {
 
 		emplacement() = default;
 
-		/// @brief Constructor.
-		/// @param[in] src
-		///   An encoded emplacement (savestring) to load from.
+		/// \brief Constructor.
+		/// \param[in] src
+		///  An encoded emplacement (savestring) to load from.
 		emplacement(std::string_view src);
 
 		bool operator==(emplacement const&) const = default;
 
-		/// @brief Create a new block.
-		/// @param[in] blk The block.
-		/// @returns The ID of the newly-created block.
+		/// \brief Create a new block.
+		/// \param[in] blk The block.
+		/// \returns The ID of the newly-created block.
 		unique_id place(block const& blk) {
 			return this->blks.emplace(unique_id::create(), blk)
 				.first->first;
 		}
 
-		/// @brief Create a new block.
-		/// @param[in] blk The block.
-		/// @returns The ID of the newly-created block.
+		/// \brief Create a new block.
+		/// \param[in] blk The block.
+		/// \returns The ID of the newly-created block.
 		unique_id place(block&& blk) {
 			return this->blks.emplace(unique_id::create(), blk)
 				.first->first;
 		}
 
-		/// @brief Connect two blocks with a wire.
-		/// @param[in] wire The wire.
-		/// @returns The ID of the newly-created wire.
+		/// \brief Connect two blocks with a wire.
+		/// \param[in] wire The wire.
+		/// \returns The ID of the newly-created wire.
 		unique_id connect(block_wire const& wire) {
 			return this->wires.emplace(unique_id::create(), wire)
 				.first->first;
 		}
 
-		/// @brief Remove a block.
-		/// @param[in] blk The block `unique_id` to remove.
-		/// @returns
-		///   The number of blocks with the unique ID `blk` removed.
+		/// \brief Remove a block.
+		/// \param[in] blk The block `unique_id` to remove.
+		/// \returns
+		///  The number of blocks with the unique ID `blk` removed.
 		std::size_t remove(unique_id const& blk) noexcept {
 			return this->blks.erase(blk);
 		}
 
-		/// @brief Remove a wire.
-		/// @param[in] wire The wire `unique_id` to remove.
-		/// @returns
-		///   The number of wires with the unique ID `wire` removed.
+		/// \brief Remove a wire.
+		/// \param[in] wire The wire `unique_id` to remove.
+		/// \returns
+		///  The number of wires with the unique ID `wire` removed.
 		std::size_t disconnect(unique_id const& wire) noexcept {
 			return this->wires.erase(wire);
 		}
 
-		/// @brief Remove all blocks and wires.
+		/// \brief Remove all blocks and wires.
 		void clear() noexcept {
 			this->blks.clear();
 			this->wires.clear();
 		}
 
+		/// \brief Convert the emplacement into a savestring.
+		/// \returns The savestring.
 		std::string save() const;
 	};
 
-	/// @brief Create a block name from an encoded name.
-	/// @param[in] v An encoded name.
-	/// @returns A block name.
+	/// \brief Helper function to retrieve the traits of a block name.
+	/// \param[in] x The block name.
+	/// \returns The traits.
+	inline block_name_traits traits(block_name x) { return x; }
+
+	/// \brief Helper function to retrieve the traits of a material.
+	/// \param[in] x The material.
+	/// \returns The traits.
+	inline material_traits traits(material x) { return x; }
+
+	/// \brief Helper function to retrieve the traits of a delay interval.
+	/// \param[in] x The delay interval.
+	/// \returns The traits.
+	inline delay_interval_traits traits(delay_interval x) { return x; }
+
+	/// \brief Helper function to retrieve the traits of a timer interval.
+	/// \param[in] x The timer interval.
+	/// \returns The traits.
+	inline timer_interval_traits traits(timer_interval x) { return x; }
+
+	/// \brief Helper function to retrieve the traits of a detection shape.
+	/// \param[in] x The detection shape.
+	/// \returns The traits.
+	inline detection_shape_traits traits(detection_shape x) { return x; }
+
+	/// \brief Create a block name from an encoded name.
+	/// \param[in] v An encoded name.
+	/// \returns A block name.
 	block_name decode_block_name(std::string_view v);
 
-	/// @brief Create a block name from a block ID.
-	/// @param[in] v A block ID.
-	/// @returns A block name.
+	/// \brief Create a block name from a block ID.
+	/// \param[in] v A block ID.
+	/// \returns A block name.
 	block_name block_name_from_block_id(std::size_t v);
 
-	/// @brief Create a material from an encoded material.
-	/// @param[in] v An encoded material.
-	/// @returns A material.
+	/// \brief Create a material from an encoded material.
+	/// \param[in] v An encoded material.
+	/// \returns A material.
 	material decode_material(char v);
 
-	/// @brief Create a delay interval from an encoded delay interval.
-	/// @param[in] v An encoded delay interval.
-	/// @returns A delay interval.
+	/// \brief Create a delay interval from an encoded delay interval.
+	/// \param[in] v An encoded delay interval.
+	/// \returns A delay interval.
 	delay_interval decode_delay_interval(char v);
 
-	/// @brief Create a timer interval from an encoded timer interval.
-	/// @param[in] v An encoded timer interval.
-	/// @returns A timer interval.
+	/// \brief Create a timer interval from an encoded timer interval.
+	/// \param[in] v An encoded timer interval.
+	/// \returns A timer interval.
 	timer_interval decode_timer_interval(char v);
 
-	/// @brief Create a detection shape from an encoded detection shape.
-	/// @param[in] v An encoded detection shape.
-	/// @returns A detection shape.
+	/// \brief Create a detection shape from an encoded detection shape.
+	/// \param[in] v An encoded detection shape.
+	/// \returns A detection shape.
 	detection_shape decode_detection_shape(std::size_t v);
 
-	/// @brief Encode a world ID.
-	/// @param[in] v An unsigned integer.
-	/// @returns A string.
+	/// \brief Encode a world ID.
+	/// \param[in] v An unsigned integer.
+	/// \returns A string.
 	std::string encode_world_id(std::size_t v);
 
-	/// @brief Decode a world ID.
-	/// @param[in] v A string.
-	/// @returns An unsigned integer.
+	/// \brief Decode a world ID.
+	/// \param[in] v A string.
+	/// \returns An unsigned integer.
 	std::size_t decode_world_id(std::string_view v);
 
-	/// @brief Encode units.
-	/// @param[in] v An unsigned integer.
-	/// @returns A string.
+	/// \brief Encode units.
+	/// \param[in] v An unsigned integer.
+	/// \returns A string.
 	std::string encode_units(std::size_t v);
 
-	/// @brief Decode units.
-	/// @param[in] v A string.
-	/// @returns An unsigned integer.
+	/// \brief Decode units.
+	/// \param[in] v A string.
+	/// \returns An unsigned integer.
 	std::size_t decode_units(std::string_view v);
 
-	/// @brief
-	///   Encode according to [0-9a-zA-Z]. This character set is not used
-	///   directly by the game, but it's a common subset found in other
-	//    character sets.
-	/// @param[in] v An unsigned integer.
-	/// @returns A character.
+	/// \brief
+	///  Encode according to [0-9a-zA-Z]. This character set is not used
+	///  directly by the game, but it's a common subset found in other
+	//   character sets.
+	/// \param[in] v An unsigned integer.
+	/// \returns A character.
 	char encode62(std::uint8_t v);
 
-	/// @brief Encode according to the BL64 character set.
-	/// @param[in] v An unsigned integer.
-	/// @returns A character.
+	/// \brief Encode according to the BL64 character set.
+	/// \param[in] v An unsigned integer.
+	/// \returns A character.
 	char encode_bl64(std::uint8_t v);
 
-	/// @brief Encode according to the BL71 character set.
-	/// @param[in] v An unsigned integer.
-	/// @returns A character.
+	/// \brief Encode according to the BL71 character set.
+	/// \param[in] v An unsigned integer.
+	/// \returns A character.
 	char encode_bl71(std::uint8_t v);
 
-	/// @brief Encode according to the BL75 character set.
-	/// @param[in] v An unsigned integer.
-	/// @returns A character.
+	/// \brief Encode according to the BL75 character set.
+	/// \param[in] v An unsigned integer.
+	/// \returns A character.
 	char encode_bl75(std::uint8_t v);
 
-	/// @brief Encode according to the BL82 character set.
-	/// @param[in] v An unsigned integer.
-	/// @returns A character.
+	/// \brief Encode according to the BL82 character set.
+	/// \param[in] v An unsigned integer.
+	/// \returns A character.
 	char encode_bl82(std::uint8_t v);
 
-	/// @brief Opposite of `bl::encode62()`.
-	/// @param[in] v A character.
-	/// @returns An unsigned integer.
+	/// \brief Opposite of `bl::encode62()`.
+	/// \param[in] v A character.
+	/// \returns An unsigned integer.
 	std::uint8_t decode62(char v);
 
-	/// @brief Opposite of `bl::encode_bl64()`.
-	/// @param[in] v A character.
-	/// @returns An unsigned integer.
+	/// \brief Opposite of `bl::encode_bl64()`.
+	/// \param[in] v A character.
+	/// \returns An unsigned integer.
 	std::uint8_t decode_bl64(char v);
 
-	/// @brief Opposite of `bl::encode_bl71()`.
-	/// @param[in] v A character.
-	/// @returns An unsigned integer.
+	/// \brief Opposite of `bl::encode_bl71()`.
+	/// \param[in] v A character.
+	/// \returns An unsigned integer.
 	std::uint8_t decode_bl71(char v);
 
-	/// @brief Opposite of `bl::encode_bl75()`.
-	/// @param[in] v A character.
-	/// @returns An unsigned integer.
+	/// \brief Opposite of `bl::encode_bl75()`.
+	/// \param[in] v A character.
+	/// \returns An unsigned integer.
 	std::uint8_t decode_bl75(char v);
 
-	/// @brief Opposite of `bl::encode_bl82()`.
-	/// @param[in] v A character.
-	/// @returns An unsigned integer.
+	/// \brief Opposite of `bl::encode_bl82()`.
+	/// \param[in] v A character.
+	/// \returns An unsigned integer.
 	std::uint8_t decode_bl82(char v);
 }
 
-/// @brief
-///   Namespace dedicated to cake slices, for convenience. Bitwise OR these
-///   slices together to make combinations of slices.
-/// @note
-///   The slices are numbered in clockwise order when viewing the cake along the
-///   positive Z axis. Therefore, if you have a cake and look at it along +Z,
-///   then `e2` should come after `e1` that should come after `e0` in clockwise
-///   order. `e0` is in the top-right quadrant of the cake, just to the right of
-///   the vertical centerline of the cake.
-namespace bl::cake {
-	inline constexpr std::uint8_t e6{1 << 0};
-	inline constexpr std::uint8_t e3{1 << 1};
-	inline constexpr std::uint8_t e4{1 << 2};
-	inline constexpr std::uint8_t e1{1 << 3};
-	inline constexpr std::uint8_t e2{1 << 4};
-	inline constexpr std::uint8_t e0{1 << 5};
-	inline constexpr std::uint8_t e7{1 << 6};
-	inline constexpr std::uint8_t e5{1 << 7};
-}
+#ifdef BL_FORMATTER_SPECIALIZATIONS
+template<>
+struct std::formatter<bl::vec3> {
+	constexpr auto parse(std::format_parse_context& ctx) {
+		return ctx.begin();
+	}
 
-/// @brief AND Gate
+	auto format(bl::vec3 v, std::format_context& ctx) const {
+		return std::format_to(ctx.out(), "({}, {}, {})", v.x, v.y, v.z);
+	}
+};
+
+template<>
+struct std::formatter<bl::rotation> {
+	constexpr auto parse(std::format_parse_context& ctx) {
+		return ctx.begin();
+	}
+
+	auto format(bl::rotation v, std::format_context& ctx) const {
+		return std::format_to(ctx.out(), "({}, {}, {})", v.x, v.y, v.z);
+	}
+};
+
+template<>
+struct std::formatter<bl::double3> {
+	constexpr auto parse(std::format_parse_context& ctx) {
+		return ctx.begin();
+	}
+
+	auto format(bl::double3 v, std::format_context& ctx) const {
+		return std::format_to(ctx.out(), "({}, {}, {})", v.x, v.y, v.z);
+	}
+};
+#endif
+
+/// \brief AND Gate
 namespace bl::con::eAND_Gate {
 	inline constexpr char a{'1'}; ///< First input.
 	inline constexpr char b{'2'}; ///< Second input.
 	inline constexpr char q{'3'}; ///< Output.
 }
 
-/// @brief NAND Gate
+/// \brief NAND Gate
 namespace bl::con::eNAND_Gate {
 	inline constexpr char a{'1'}; ///< First input.
 	inline constexpr char b{'2'}; ///< Second input.
 	inline constexpr char q{'3'}; ///< Output.
 }
 
-/// @brief NOR Gate
+/// \brief NOR Gate
 namespace bl::con::eNOR_Gate {
 	inline constexpr char a{'1'}; ///< First input.
 	inline constexpr char b{'2'}; ///< Second input.
 	inline constexpr char q{'3'}; ///< Output.
 }
 
-/// @brief NOT Gate
+/// \brief NOT Gate
 namespace bl::con::eNOT_Gate {
 	inline constexpr char a{'1'}; ///< Input.
 	inline constexpr char q{'2'}; ///< Output.
 }
 
-/// @brief OR Gate
+/// \brief OR Gate
 namespace bl::con::eOR_Gate {
 	inline constexpr char a{'1'}; ///< First input.
 	inline constexpr char b{'2'}; ///< Second input.
 	inline constexpr char q{'3'}; ///< Output.
 }
 
-/// @brief Splitter
+/// \brief Splitter
 namespace bl::con::eSplitter {
 	inline constexpr char a{'1'}; ///< Input.
 	inline constexpr char q{'2'}; ///< First output.
 	inline constexpr char r{'3'}; ///< Second output.
 }
 
-/// @brief XNOR Gate
+/// \brief XNOR Gate
 namespace bl::con::eXNOR_Gate {
 	inline constexpr char a{'1'}; ///< First input.
 	inline constexpr char b{'2'}; ///< Second input.
 	inline constexpr char q{'3'}; ///< Output.
 }
 
-/// @brief XOR Gate
+/// \brief XOR Gate
 namespace bl::con::eXOR_Gate {
 	inline constexpr char a{'1'}; ///< First input.
 	inline constexpr char b{'2'}; ///< Second input.
 	inline constexpr char q{'3'}; ///< Output.
 }
 
-/// @brief Counter
+/// \brief Counter
 namespace bl::con::eCounter {
+	inline constexpr std::string_view q{"5678"}; ///< Output.
+
 	inline constexpr char inc_out{'1'}; ///< Carry-out/overflow output.
 	inline constexpr char dec_out{'2'}; ///< Underflow output.
 	inline constexpr char inc_in{'3'};  ///< Increment input.
 	inline constexpr char dec_in{'4'};  ///< Decrement input.
-	inline constexpr char q0{'5'};	    ///< Output[0].
-	inline constexpr char q1{'6'};	    ///< Output[1].
-	inline constexpr char q2{'7'};	    ///< Output[2].
-	inline constexpr char q3{'8'};	    ///< Output[3].
 	inline constexpr char reset{'9'};   ///< Reset input.
 }
 
-/// @brief 8 Bit Shifter Counter
+/// \brief 8 Bit Shifter Counter
 namespace bl::con::e8_Bit_Shifter_Counter {
+	inline constexpr std::string_view q{"56789abc"}; ///< Output.
+
 	inline constexpr char left{'1'};   ///< Increment/shift left input.
 	inline constexpr char reset{'2'};  ///< Reset input.
 	inline constexpr char output{'3'}; ///< Input for whether to output.
 	inline constexpr char right{'4'};  ///< Decrement/shift right input.
-	inline constexpr char q7{'5'};	   ///< Output[7].
-	inline constexpr char q6{'6'};	   ///< Output[6].
-	inline constexpr char q5{'7'};	   ///< Output[5].
-	inline constexpr char q4{'8'};	   ///< Output[4].
-	inline constexpr char q3{'9'};	   ///< Output[3].
-	inline constexpr char q2{'a'};	   ///< Output[2].
-	inline constexpr char q1{'b'};	   ///< Output[1].
-	inline constexpr char q0{'c'};	   ///< Output[0].
 }

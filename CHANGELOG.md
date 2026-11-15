@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.9.0
+
+- Added Python packaging support.
+- Added the `BL_FORMATTER_SPECIALIZATIONS` option. Defining this macro enables
+  basic `std::formatter` specializations for `bl::vec3`, `bl::rotation`, and
+  `bl::double3`.
+- Switched `bl::cake` to be an array and not a namespace.
+- Renamed the following things in `bl::block_name`:
+  - `e_unknown_188_` -> `eBeam_1x2`
+  - `e_unknown_189_` -> `eBeam_1x3`
+  - `e_unknown_190_` -> `eBeam_1x5`
+  - `e_unknown_191_` -> `eBeam_1x6`
+  - `e_unknown_192_` -> `eBeam_1x8`
+  - `e8_Bit_Randomizer` -> `e8_Bit_Synchronous_Randomizer`
+  - `ePrecise_Randomizer` -> `ePrecise_Synchronous_Randomizer`
+- Added `eSynchronous_Randomizer` and `ePrecise_Randomizer` to `bl::block_name`.
+- Removed the `<`, `<=`, `>`, and `>=` operators from `bl::vec3` and
+  `bl::rotation`.
+- Added the `bl::double3` class, which is a basic 3D vector.
+- Switched the following things to be a `bl::double3`:
+  - `bl::teleport_module_cfg::tp_offset`
+  - `bl::kill_module_cfg::detection_size`
+  - `bl::kill_module_cfg::shape_orientation`
+  - `bl::kill_module_cfg::shape_offset`
+  - `bl::player_detector_cfg::detection_size`
+  - `bl::player_detector_cfg::shape_orientation`
+  - `bl::player_detector_cfg::shape_offset`
+- Added the `bl::traits()` function for retrieving the traits of any
+  enumeration.
+- In `bl::con::eCounter` and `bl::con::e8_Bit_Shifter_Counter`, collapsed `q0`,
+  `q1`, `q2`, and so on into a single string named `q`.
+- Fixed the following things:
+  - `bl::kill_module_cfg` not working
+  - `bl::player_detector_cfg` not working
+  - `bl::block_placer_cfg` not working with `Erreur` blocks
+  - `bl::teleport_module_cfg` not working
+- Made `bl::kill_module_cfg` and `bl::player_detector_cfg` work with decimal
+  numbers.
+- Added the `BL_FORMATTER_SPECIALIZATIONS` CMake option, which is just a
+  shorthand for defining the `BL_FORMATTER_SPECIALIZATIONS` macro.
+- Added the `bl::bl` CMake alias target.
+- Fixed mutable class members not working in the Python bindings.
+- Fixed the equality operator not working in the Python bindings.
+- Added `__repr__` to all classes in the Python bindings.
+
 ## 0.8.2
 
 Fixed a bug that caused the savestring parser to fail on signs containing `=`s

@@ -1,13 +1,15 @@
 #include "bl.hpp"
 #include "detail.hpp"
+#include <algorithm>
 #include <format>
 #include <ranges>
 
+// An extension of `stream` for parsing block values.
 class value_stream: public stream {
 public:
-	std::string parse_str();
+	std::string_view parse_str();
 	double parse_num();
-	std::array<double, 3> parse_units();
+	bl::double3 parse_units();
 };
 
 static std::uint8_t bitrev8(std::uint8_t v) {
@@ -22,6 +24,24 @@ static std::uint8_t bitrev8(std::uint8_t v) {
 
 static std::uint16_t bitrev16(std::uint16_t v) {
 	return bitrev8(v & 0xFF) << 8 | bitrev8(v >> 8);
+}
+
+template<class type>
+static type from_chars(std::string_view s, char const** ret_ptr = nullptr) {
+	type v;
+	auto [ptr, ec]{std::from_chars(s.cbegin(), s.cend(), v)};
+
+	if (ec != std::errc()) {
+		throw std::invalid_argument(std::make_error_code(ec).message());
+	}
+
+	if (ret_ptr == nullptr && ptr != s.cend()) {
+		throw std::invalid_argument("invalid number");
+	}
+
+	if (ret_ptr != nullptr) { *ret_ptr = ptr; }
+
+	return v;
 }
 
 static std::string str_to_value(std::string const& s) {
@@ -45,22 +65,34 @@ static std::string num_to_value(double v) {
 	return str_to_value(std::format("{}", v));
 }
 
-static std::string units_to_value(std::span<double const, 3> v) {
+static std::string units_to_value(bl::double3 v) {
 	std::string s{};
-	for (auto axis: v) {
-		if (axis < 0) { s += '-'; }
+	for (auto num: {v.x, v.y, v.z}) {
+		if (num < 0) { s += '-'; }
 
-		s += bl::encode_units(std::abs(axis));
+		std::string num_str{std::format("{}", std::abs(num))};
+		auto dot{std::ranges::find(num_str, '.')};
+
+		auto integer{from_chars<std::size_t>({num_str.cbegin(), dot})};
+		s += bl::encode_units(integer);
+
+		if (dot != num_str.cend()) {
+			std::string frac{dot + 1, num_str.end()};
+			std::ranges::reverse(frac);
+			s += '\x02';
+			s += bl::encode_units(from_chars<std::size_t>(frac));
+		}
+
 		s += ',';
 	}
 
-	// Remove the trailing `,`, if there was any.
-	if (s.back() == ',') { s.pop_back(); }
+	// Remove the trailing `,`.
+	s.pop_back();
 
 	return str_to_value(s);
 }
 
-std::string value_stream::parse_str() {
+std::string_view value_stream::parse_str() {
 	if (this->peek_single() == '`') { return ""; }
 
 	if (this->peek_single() == '|') {
@@ -75,55 +107,61 @@ std::string value_stream::parse_str() {
 		// Consume the `~`.
 		this->read_single();
 
-		return std::string(this->read(len).value());
+		return this->read(len).value();
 	}
 
-	std::size_t len{bl::decode_bl82(this->read_single().value())};
+	std::size_t len{bl::decode_bl82(this->read_single().value()) + 1u};
 
-	// Using increment operator instead of just `+ 1` in the initialization
-	// of `len` to avoid that stupid narrowing error.
-	++len;
-
-	return std::string(this->read(len).value());
+	return this->read(len).value();
 }
 
 double value_stream::parse_num() {
-	auto str{this->parse_str()};
-	std::string_view view{str};
-
-	double n{};
-	auto ec{std::from_chars(view.cbegin(), view.cend(), n).ec};
-	if (ec != std::errc()) {
-		throw std::invalid_argument(std::make_error_code(ec).message());
-	}
-
-	return n;
+	return from_chars<double>(this->parse_str());
 }
 
-std::array<double, 3> value_stream::parse_units() {
-	std::array<double, 3> units{};
-	std::size_t axis_idx{};
+bl::double3 value_stream::parse_units() {
+	stream main{this->parse_str()};
+	std::array<double, 3> nums{};
+	std::size_t axis{};
 
-	while (!this->eof()) {
-		auto axis_beg{*this};
-		this->read_until(",");
+	while (!main.eof()) {
+		stream encoded_beg{main};
+		main.read_until(",");
 
-		std::string_view axis{axis_beg.i, this->i};
+		stream encoded{
+			{encoded_beg.i, main.i}
+		};
 
 		// Consume the `,`, if there was any.
-		this->read_single();
+		main.read_single();
 
-		if (axis.front() == '-') {
-			units[axis_idx++] = bl::decode_units(
-				axis | std::views::take(axis.length() - 1)
-			);
-			units.back() = -units.back();
-		} else {
-			units[axis_idx++] = bl::decode_units(axis);
+		bool neg{};
+		if (encoded.peek_single() == '-') {
+			// Consume the `-`.
+			encoded.read_single();
+			neg = true;
 		}
+
+		std::string num_str{};
+		auto integer{bl::decode_units(encoded.read_until("\x02"))};
+		num_str += std::format("{}", integer);
+
+		if (encoded.peek_single() == '\x02') {
+			encoded.read_single();
+			auto frac{bl::decode_units(encoded.read_until(""))};
+			std::string frac_str{std::format("{}", frac)};
+			std::ranges::reverse(frac_str);
+			num_str += '.';
+			num_str += frac_str;
+		}
+
+		auto num{from_chars<double>(num_str)};
+		if (neg) { num = -num; }
+
+		nums[axis++] = num;
 	}
 
-	return units;
+	return {nums[0], nums[1], nums[2]};
 }
 
 bl::delay_cfg::delay_cfg(std::string_view v) {
@@ -131,7 +169,7 @@ bl::delay_cfg::delay_cfg(std::string_view v) {
 }
 
 std::string bl::delay_cfg::to_value() const {
-	return {delay_interval_traits(this->interval).encoded};
+	return {traits(this->interval).encoded};
 }
 
 bl::timer_cfg::timer_cfg(std::string_view v) {
@@ -139,7 +177,7 @@ bl::timer_cfg::timer_cfg(std::string_view v) {
 }
 
 std::string bl::timer_cfg::to_value() const {
-	return {timer_interval_traits(this->interval).encoded};
+	return {traits(this->interval).encoded};
 }
 
 bl::text_cfg::text_cfg(std::string_view v) { this->text = v; }
@@ -219,13 +257,12 @@ std::string bl::eeprom_cfg::to_value() const {
 }
 
 bl::block_placer_cfg::block_placer_cfg(std::string_view v) {
-	if (v == "Error") {
+	std::string_view str_id{v | std::views::take(v.length() - 1)};
+	if (str_id == "Error") {
 		this->name = block_name::eErreur;
 	} else {
-		std::string_view str_id{v | std::views::take(v.length() - 1)};
-
-		std::size_t id{};
-		std::from_chars(str_id.cbegin(), str_id.cend(), id);
+		auto id{from_chars<std::size_t>(str_id)};
+		this->name = block_name_from_block_id(id);
 	}
 
 	this->rot = v.back();
@@ -236,7 +273,7 @@ std::string bl::block_placer_cfg::to_value() const {
 
 	out += this->name == block_name::eErreur
 		? "Error"
-		: std::format("{}", block_name_traits(this->name).id);
+		: std::format("{}", traits(this->name).id);
 
 	out += this->rot.encode();
 
@@ -307,19 +344,19 @@ bl::teleport_module_cfg::teleport_module_cfg(std::string_view v) {
 
 	std::string_view view{offset};
 	auto it{view.cbegin()};
-	for (auto& item: this->tp_offset) {
-		auto r{std::from_chars(it, view.cend(), item)};
-		it = r.ptr;
-		if (r.ec != std::errc()) {
-			item = std::numeric_limits<double>::quiet_NaN();
-		}
+	std::array<double, 3> arr{};
+	for (auto& item: arr) {
+		item = from_chars<double>({it, view.cend()}, &it);
+		++it;
 	}
+
+	this->tp_offset = {arr[0], arr[1], arr[2]};
 }
 
 std::string bl::teleport_module_cfg::to_value() const {
 	std::string offset{std::format(
-		"{} {} {}", this->tp_offset[0], this->tp_offset[1],
-		this->tp_offset[2]
+		"{} {} {}", this->tp_offset.x, this->tp_offset.y,
+		this->tp_offset.z
 	)};
 
 	return num_to_value(this->show_range)
@@ -411,9 +448,7 @@ std::string bl::kill_module_cfg::to_value() const {
 		+ num_to_value(this->kill_when_touched)
 		+ num_to_value(this->damage)
 		+ units_to_value(this->detection_size)
-		+ num_to_value(
-			detection_shape_traits(this->detect_shape).encoded
-		)
+		+ num_to_value(traits(this->detect_shape).encoded)
 		+ units_to_value(this->shape_orientation)
 		+ units_to_value(this->shape_offset);
 }
@@ -432,17 +467,12 @@ std::string bl::player_detector_cfg::to_value() const {
 	return num_to_value(this->show_detection_boundaries)
 		+ str_to_value(this->activation_sel)
 		+ units_to_value(this->detection_size)
-		+ num_to_value(
-			detection_shape_traits(this->detect_shape).encoded
-		)
+		+ num_to_value(traits(this->detect_shape).encoded)
 		+ units_to_value(this->shape_orientation)
 		+ units_to_value(this->shape_offset);
 }
 
-// Note: The `Code_Digits` member has to be cleared because later we'll be
-// appending to it without destroying its old contents, which is the default
-// value of "1234".
-bl::keypad_cfg::keypad_cfg(std::string_view v): code_digits{} {
+bl::keypad_cfg::keypad_cfg(std::string_view v) {
 	value_stream s{v};
 	this->unlock_on_enter_key = s.parse_num();
 	this->unlocked_time = s.parse_num();
@@ -450,6 +480,8 @@ bl::keypad_cfg::keypad_cfg(std::string_view v): code_digits{} {
 	this->show_key_press = s.parse_num();
 	this->button_hold_time = s.parse_num();
 
+	// Clear code digits before appending.
+	this->code_digits.clear();
 	while (!code.eof()) {
 		stream chunk_beg{code};
 		code.read_until(":");
@@ -462,8 +494,7 @@ bl::keypad_cfg::keypad_cfg(std::string_view v): code_digits{} {
 		std::string decoded{std::format("{}", num)};
 
 		// Drop the leading `1` in `decoded` and append it to the code
-		// digits. This is only an append, therefore requiring the clear
-		// of `Code_Digits` beforehand.
+		// digits.
 		this->code_digits.append(decoded, 1);
 	}
 }
@@ -473,11 +504,7 @@ std::string bl::keypad_cfg::to_value() const {
 
 	for (std::size_t i{}; i < this->code_digits.length(); i += 8) {
 		std::string chunk{this->code_digits.substr(i, 8)};
-		chunk.insert(chunk.cbegin(), '1');
-		std::string_view chunk_view{chunk};
-		std::size_t num{};
-		std::from_chars(chunk_view.cbegin(), chunk_view.cend(), num);
-		code += encode_world_id(num);
+		code += encode_world_id(from_chars<std::size_t>('1' + chunk));
 		code += ':';
 	}
 

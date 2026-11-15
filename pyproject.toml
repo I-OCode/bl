@@ -1,0 +1,25 @@
+[build-system]
+requires = ["scikit-build-core", "pybind11"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "pybl"
+version = "0.9.0"
+description = "Python bindings for the bl C++ library."
+readme = "README.md"
+classifiers = [
+        "Development Status :: 3 - Alpha",
+        "Intended Audience :: Developers",
+        "Operating System :: OS Independent",
+        "Programming Language :: C++",
+        "Programming Language :: Python :: 3"
+]
+license = "MIT"
+license-files = ["LICENSE.txt"]
+
+[project.urls]
+Homepage = "https://github.com/I-OCode/bl"
+Issues = "https://github.com/I-OCode/bl/issues"
+
+[tool.scikit-build]
+wheel.py-api = "cp312.cp315t"
