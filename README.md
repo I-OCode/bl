@@ -19,7 +19,7 @@ See `DOCS.md` for information on how the savestring format works.
 You can easily install the Python bindings using pip:
 
 ```sh
-pip install pybl
+pip install python-bl
 ```
 
 If you want to build bl from source, you can use CMake:

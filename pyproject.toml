@@ -3,7 +3,7 @@ requires = ["scikit-build-core", "pybind11"]
 build-backend = "scikit_build_core.build"
 
 [project]
-name = "pybl"
+name = "python-bl"
 version = "0.9.0"
 description = "Python bindings for the bl C++ library."
 readme = "README.md"

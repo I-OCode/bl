@@ -4,7 +4,7 @@ project(bl LANGUAGES CXX)
 option(BL_BUILD_PYTHON_BINDINGS "Build Python bindings" OFF)
 option(BL_FORMATTER_SPECIALIZATIONS "Enable std::formatter specializations" OFF)
 
-set(BL_SKBUILD "${SKBUILD_PROJECT_NAME}" STREQUAL "pybl")
+set(BL_SKBUILD "${SKBUILD_PROJECT_NAME}" STREQUAL "python-bl")
 set(BL_SOURCES bl.cpp cfg.cpp empl.cpp traits.cpp)
 
 if(NOT BL_SKBUILD)
