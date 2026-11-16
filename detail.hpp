@@ -40,7 +40,7 @@ public:
 	std::optional<std::string_view> read(std::size_t n) noexcept {
 		if (!this->could_read(n)) { return {}; }
 
-		std::string_view str{this->i, n};
+		std::string_view str{this->i, this->i + n};
 		this->i += n;
 
 		return str;

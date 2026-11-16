@@ -18,7 +18,7 @@ namespace bl {
 
 	inline constexpr unsigned major{0};
 	inline constexpr unsigned minor{9};
-	inline constexpr unsigned patch{0};
+	inline constexpr unsigned patch{1};
 
 	/// \brief
 	///  Array of cake slices, for convenience. Bitwise OR these slices

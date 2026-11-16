@@ -28,14 +28,14 @@ static std::uint16_t bitrev16(std::uint16_t v) {
 
 template<class type>
 static type from_chars(std::string_view s, char const** ret_ptr = nullptr) {
-	type v;
-	auto [ptr, ec]{std::from_chars(s.cbegin(), s.cend(), v)};
+	type v{};
+	auto [ptr, ec]{std::from_chars(s.data(), s.data() + s.size(), v)};
 
 	if (ec != std::errc()) {
 		throw std::invalid_argument(std::make_error_code(ec).message());
 	}
 
-	if (ret_ptr == nullptr && ptr != s.cend()) {
+	if (ret_ptr == nullptr && ptr != s.data() + s.size()) {
 		throw std::invalid_argument("invalid number");
 	}
 
@@ -343,11 +343,11 @@ bl::teleport_module_cfg::teleport_module_cfg(std::string_view v) {
 	this->range = s.parse_num();
 
 	std::string_view view{offset};
-	auto it{view.cbegin()};
+	auto p{view.data()};
 	std::array<double, 3> arr{};
 	for (auto& item: arr) {
-		item = from_chars<double>({it, view.cend()}, &it);
-		++it;
+		item = from_chars<double>({p, view.data() + view.size()}, &p);
+		++p;
 	}
 
 	this->tp_offset = {arr[0], arr[1], arr[2]};

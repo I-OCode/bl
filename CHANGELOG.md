@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+Small fixes to make the code compile on MSVC.
+
 ## 0.9.0
 
 - Added Python packaging support.
