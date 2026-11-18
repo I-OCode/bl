@@ -4,29 +4,24 @@ project(bl LANGUAGES CXX)
 option(BL_BUILD_PYTHON_BINDINGS "Build Python bindings" OFF)
 option(BL_FORMATTER_SPECIALIZATIONS "Enable std::formatter specializations" OFF)
 
-set(BL_SKBUILD "${SKBUILD_PROJECT_NAME}" STREQUAL "python-bl")
-set(BL_SOURCES bl.cpp cfg.cpp empl.cpp traits.cpp)
+add_library(bl STATIC)
+add_library(bl::bl ALIAS bl)
+target_sources(
+  bl
+  PRIVATE bl.cpp cfg.cpp empl.cpp traits.cpp
+  PUBLIC FILE_SET HEADERS FILES bl.hpp)
 
-if(NOT BL_SKBUILD)
-  add_library(bl STATIC)
-  add_library(bl::bl ALIAS bl)
-  target_sources(
-    bl
-    PRIVATE ${BL_SOURCES}
-    PUBLIC FILE_SET HEADERS FILES bl.hpp)
+target_compile_features(bl PRIVATE cxx_std_20)
 
-  target_compile_features(bl PRIVATE cxx_std_20)
-
-  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(bl PRIVATE -Wall -Wextra -Wpedantic)
-  endif()
-
-  if(BL_FORMATTER_SPECIALIZATIONS)
-    target_compile_definitions(bl PRIVATE BL_FORMATTER_SPECIALIZATIONS)
-  endif()
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(bl PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-if(BL_BUILD_PYTHON_BINDINGS OR BL_SKBUILD)
+if(BL_FORMATTER_SPECIALIZATIONS)
+  target_compile_definitions(bl PRIVATE BL_FORMATTER_SPECIALIZATIONS)
+endif()
+
+if(BL_BUILD_PYTHON_BINDINGS OR SKBUILD)
   include(FetchContent)
 
   FetchContent_Declare(
@@ -44,10 +39,12 @@ if(BL_BUILD_PYTHON_BINDINGS OR BL_SKBUILD)
 
   FetchContent_MakeAvailable(pybind11)
 
-  pybind11_add_module(pybl ${BL_SOURCES} py.cpp)
+  pybind11_add_module(pybl py.cpp)
   target_compile_features(pybl PRIVATE cxx_std_20)
+  set_target_properties(bl PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  target_link_libraries(pybl PRIVATE bl::bl)
 endif()
 
-if(BL_SKBUILD)
+if(SKBUILD)
   install(TARGETS pybl DESTINATION .)
 endif()
