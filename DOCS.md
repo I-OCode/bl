@@ -28,7 +28,7 @@ big list of all the encoded names in the `block_name_db.txt` file. Here's a
 sample line from the file:
 
 ```text
-X(Block, "Block", "G", 43, F)
+X(Block, "Block", "G", 43, offset3(), F)
 ```
 
 `"Block"` is the full name of the block, and `G` is the encoded name. `43` is
@@ -112,6 +112,14 @@ that have at least one connector on them, meaning that they can be wired. By
 appear in the value. Note that `>` characters are not escaped. `/`s themselves
 aren't escaped either.
 
+When values are put into savestrings, semicolons are automatically converted to
+Greek question marks. This is because semicolons have a special meaning (block
+terminator) so something else has to be used instead. Conversely, Greek question
+marks are converted to normal semicolons during savestring parsing. Field-style
+value encoding formats (see the "Value format" section) also perform this
+Greek<->normal conversion. Notably, signs and text buttons do not perform this
+conversion so it is done at savestring encode/decode time instead.
+
 ### World IDs and activated-ness
 
 All component blocks have something called a world ID that is unique to that
@@ -149,9 +157,9 @@ is activated.
 Time for the fun part. Wires.
 
 A block can have incoming wires (that is, wires that start at some other block
-and go to this block). The first incoming wire starts with a `^` (caret) and
-then consists of a destination connector, destination world ID, source
-connector, and source world ID in the following format:
+and go to this block). The first incoming wire starts with a `^` or `>` and then
+consists of a destination connector, destination world ID, source connector, and
+source world ID in the following format:
 
 ```text
 dst-con dst-world-id "_" src-con src-world-id
@@ -183,6 +191,9 @@ And for the rest of the incoming wires:
 ```text
 "*" dst-con src-con
 ```
+
+`=`s can only introduce world IDs, and `^`s can only introduce wires. However,
+`>`s can introduce either one.
 
 ## Value format
 
@@ -247,11 +258,6 @@ Here's a list of them:
   encoded delay interval.
 - `Timer`s:
   Basically the same as delay blocks.
-- Signs and `Text Button`s:
-  The value is equal to the text written on the sign/button, but with one twist:
-  semicolons are automatically converted to Greek question marks. This is
-  because semicolons have a special meaning (block terminator) so something else
-  has to be used instead.
 - `Dip Switches`'s:
   This is also trivial: the block value is equal to the hexadecimal value of the
   switches.

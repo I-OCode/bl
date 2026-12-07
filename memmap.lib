@@ -1,0 +1,19 @@
+ram block $__BL_mem8_ {
+    abits 8;
+    width 8;
+    cost 2;
+    init any;
+    port arsw "A" {
+        clock posedge;
+    }
+}
+
+ram block $__BL_mem16_ {
+    abits 16;
+    width 16;
+    cost 3;
+    init any;
+    port arsw "A" {
+        clock posedge;
+    }
+}

@@ -4,10 +4,10 @@
 #include <stdexcept>
 
 bl::vec3::vec3(std::array<char, 4> v) {
-	auto a{bl::decode_bl64(v[0])};
-	auto b{bl::decode_bl64(v[1])};
-	auto c{bl::decode_bl64(v[2])};
-	auto d{bl::decode_bl64(v[3])};
+	auto a{decode_bl64(v[0])};
+	auto b{decode_bl64(v[1])};
+	auto c{decode_bl64(v[2])};
+	auto d{decode_bl64(v[3])};
 
 	this->x = 64 * (b % 4) + a;
 	this->y = 16 * (c % 16) + b / 4;
@@ -15,14 +15,14 @@ bl::vec3::vec3(std::array<char, 4> v) {
 }
 
 std::array<char, 4> bl::vec3::encode() const {
-	return {bl::encode_bl64(this->x % 64),
-		bl::encode_bl64(this->x / 64 + this->y * 4 % 64),
-		bl::encode_bl64(this->y / 16 + this->z * 16 % 64),
-		bl::encode_bl64(this->z / 4)};
+	return {encode_bl64(this->x % 64),
+		encode_bl64(this->x / 64 + this->y * 4 % 64),
+		encode_bl64(this->y / 16 + this->z * 16 % 64),
+		encode_bl64(this->z / 4)};
 }
 
 bl::rotation::rotation(char v) {
-	auto decoded{bl::decode_bl64(v)};
+	auto decoded{decode_bl64(v)};
 
 	this->z = decoded / 16 % 4;
 	this->y = (decoded / 4 - this->z * 4) % 4;
@@ -30,7 +30,7 @@ bl::rotation::rotation(char v) {
 }
 
 char bl::rotation::encode() const {
-	return bl::encode_bl64(this->x + this->y * 4 + this->z * 16);
+	return encode_bl64(this->x + this->y * 4 + this->z * 16);
 }
 
 bl::unique_id bl::unique_id::create() {
@@ -42,7 +42,7 @@ bl::unique_id bl::unique_id::create() {
 	static std::uint_least64_t d{};
 	static std::mutex mtx{};
 
-	bl::unique_id id{};
+	unique_id id{};
 
 	{
 		std::lock_guard<std::mutex> lk{mtx};
@@ -277,4 +277,28 @@ std::uint8_t bl::decode_bl82(char v) {
 	}
 
 	throw std::out_of_range("not in [0-9a-zA-Z@$%?&#<()*+-/:,!._=]");
+}
+
+static void rot(std::int_least16_t& x, std::int_least16_t& y, int o) noexcept {
+	o %= 4;
+	if (o < 0) { o += 4; }
+
+	std::pair<std::int_least16_t, std::int_least16_t> n{};
+
+	switch (o) {
+	case 0: n = {x, y}; break;
+	case 1: n = {-y, x}; break;
+	case 2: n = {-x, -y}; break;
+	case 3: n = {y, -x}; break;
+	}
+
+	std::tie(x, y) = n;
+}
+
+bl::offset3 bl::rotate(offset3 p, offset3 o) noexcept {
+	rot(p.x, p.y, o.z);
+	rot(p.y, p.z, o.x);
+	rot(p.z, p.x, o.y);
+
+	return p;
 }

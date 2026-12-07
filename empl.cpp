@@ -2,7 +2,6 @@
 #include "detail.hpp"
 #include <algorithm>
 #include <ranges>
-#include <vector>
 
 // Same as `bl::block_wire` except that world IDs are used to represent the
 // blocks instead of unique IDs, since the game uses world IDs for wires.
@@ -14,14 +13,64 @@ public:
 	char to_con{};
 };
 
-static auto gen_world_ids(bl::emplacement const* em) {
+static auto gen_world_ids(bl::emplacement const* e) {
 	// World IDs don't *have* to begin at 1.
 	std::size_t world_id{};
 
 	std::unordered_map<bl::unique_id, std::size_t> world_ids{};
-	for (auto const& item: em->blks) { world_ids[item.first] = world_id++; }
+	for (auto const& [id, blk]: e->blks) {
+		if (traits(blk.name).component) { world_ids[id] = world_id++; }
+	}
 
 	return world_ids;
+}
+
+// Generate "incoming wires" for each block and turn it into a map.
+static auto gen_incoming_wires(
+	bl::emplacement const* e,
+	std::unordered_map<bl::unique_id, std::size_t> const& world_ids
+) {
+	std::vector<bl::block_wire> sorted_wires{};
+	sorted_wires.reserve(e->wires.size());
+
+	for (auto const& item: e->wires) {
+		sorted_wires.push_back(item.second);
+	}
+
+	// Sort wires by their destination. The logic is that this will produce
+	// contiguous runs of wires.
+	std::ranges::stable_sort(
+		sorted_wires,
+		[](auto const& a, auto const& b) { return a.to_blk < b.to_blk; }
+	);
+
+	std::unordered_map<bl::unique_id, std::vector<bl::block_wire>>
+		incoming{};
+
+	// We can then extract the runs.
+	std::vector<bl::block_wire> run{};
+	std::optional<bl::block_wire> prev{};
+	for (auto const& wire: sorted_wires) {
+		// Only include wires that actually have a valid source and
+		// destination.
+		if (!world_ids.contains(wire.to_blk)
+			|| !world_ids.contains(wire.from_blk)) {
+			continue;
+		}
+
+		if (prev.has_value() && wire.to_blk != prev->to_blk) {
+			incoming[prev->to_blk] = run;
+			run.clear();
+		}
+
+		run.push_back(wire);
+
+		prev = wire;
+	}
+
+	if (prev.has_value()) { incoming[prev->to_blk] = run; }
+
+	return incoming;
 }
 
 bl::emplacement::emplacement(std::string_view src) {
@@ -79,9 +128,9 @@ bl::emplacement::emplacement(std::string_view src) {
 
 		auto default_encoded_mat{traits(material::eDefault).encoded};
 
-		// ...the encoded material would be read successfuly because `3`
-		// is enough to decode it into a material. This results in the
-		// material corresponding to `3` (Diamond Plate) being used,
+		// ...the encoded material would be read successfully because
+		// `3` is enough to decode it into a material. This results in
+		// the material corresponding to `3` (Diamond Plate) being used,
 		// which is correct. Success.
 		info.mat = decode_material(
 			encoded.read_single().value_or(default_encoded_mat)
@@ -137,6 +186,13 @@ bl::emplacement::emplacement(std::string_view src) {
 					c = value.read_single().value();
 				}
 
+				if (c == '\xcd'
+					|| value.peek_single() == '\xbe') {
+					value.read_single();
+					info.value += ';';
+					continue;
+				}
+
 				info.value += c;
 			}
 		}
@@ -150,24 +206,35 @@ bl::emplacement::emplacement(std::string_view src) {
 		// Otherwise we deal with world IDs and wires.
 
 		info.activated = blk.peek_single() == '>';
-		if (is_one_of(blk.peek_single(), "=>")) {
-			// Consume the `=` or `>`.
-			blk.read_single();
-			pending1.to_blk = decode_world_id(blk.read_until(""));
+
+		// Consume the `=`, `>`, or `^`.
+		blk.read_single();
+
+		// `maybe_world_id` can either be a world ID or the first
+		// destination connector + world ID.
+		stream maybe_world_id{blk.read_until("_-")};
+
+		// We must've consumed a world ID like `=42` or `>42`.
+		if (blk.eof()) {
+			pending1.to_blk = decode_world_id(
+				maybe_world_id.read_until("")
+			);
 			ids[pending1.to_blk] = this->place(info);
 			continue;
 		}
 
-		// Consume the `^` (since `=` and `>` have been ruled out).
-		blk.read_single();
+		// Otherwise we must've consumed a destination connector + world
+		// ID.
 
 		// First destination connector.
-		pending1.to_con = blk.read_single().value();
+		pending1.to_con = maybe_world_id.read_single().value();
 
 		// World ID.
-		pending1.to_blk = bl::decode_world_id(blk.read_until("_-"));
+		pending1.to_blk
+			= decode_world_id(maybe_world_id.read_until(""));
 
 		bool to_self1{blk.peek_single() == '-'};
+
 		// Consume the `_` or `-`.
 		blk.read_single();
 
@@ -175,7 +242,7 @@ bl::emplacement::emplacement(std::string_view src) {
 
 		pending1.from_blk = {
 			to_self1 ? pending1.to_blk
-				 : bl::decode_world_id(blk.read_until(".*"))
+				 : decode_world_id(blk.read_until(".*"))
 		};
 
 		pending_wires.push_back(pending1);
@@ -202,7 +269,7 @@ bl::emplacement::emplacement(std::string_view src) {
 
 			pending.from_blk = to_self
 				? pending.to_blk
-				: bl::decode_world_id(from_blk);
+				: decode_world_id(from_blk);
 
 			pending.from_con = from_con;
 
@@ -216,46 +283,20 @@ bl::emplacement::emplacement(std::string_view src) {
 	// accumulated. Wires aren't created immediately after parsing them
 	// because they may reference other blocks that haven't been parsed yet.
 	for (auto const& wire: pending_wires) {
+		auto from{ids.find(wire.from_blk)};
+		auto to{ids.find(wire.to_blk)};
+
+		if (from == ids.cend() || to == ids.cend()) { continue; }
+
 		this->connect(
-			{ids.at(wire.from_blk), ids.at(wire.to_blk),
-				wire.from_con, wire.to_con}
+			{from->second, to->second, wire.from_con, wire.to_con}
 		);
 	}
 }
 
 std::string bl::emplacement::save() const {
-	std::vector<block_wire> sorted_wires{};
-	sorted_wires.reserve(this->wires.size());
-
-	for (auto const& item: this->wires) {
-		sorted_wires.push_back(item.second);
-	}
-
-	std::ranges::stable_sort(
-		sorted_wires, [](block_wire const& a, block_wire const& b) {
-			return a.to_blk < b.to_blk;
-		}
-	);
-
-	std::unordered_map<unique_id, std::span<block_wire const>> in_wires{};
-
-	std::span<block_wire const> span{
-		sorted_wires.cbegin(), sorted_wires.cbegin()
-	};
-
-	for (auto const& wire: sorted_wires) {
-		if (!span.empty() && wire.to_blk != span.back().to_blk) {
-			in_wires[span.back().to_blk] = span;
-			span = {span.end(), span.end()};
-		}
-
-		span = {span.begin(), span.end() + 1};
-	}
-
-	if (!span.empty()) { in_wires[span.back().to_blk] = span; }
-
 	auto world_ids{gen_world_ids(this)};
-
+	auto incoming{gen_incoming_wires(this, world_ids)};
 	std::string out{};
 
 	for (auto const& [id, blk]: this->blks) {
@@ -272,7 +313,7 @@ std::string bl::emplacement::save() const {
 		// world ID, wires) will be specified.
 
 		if (blk.rot != rotation()
-			|| blk.color != vec3(255)
+			|| blk.color != 255
 			|| blk.mat != material::eDefault
 			|| !blk.value.empty()
 			|| blk_traits.component) {
@@ -302,7 +343,11 @@ std::string bl::emplacement::save() const {
 				for (auto c: blk.value) {
 					if (is_one_of(c, "=^")) { out += '/'; }
 
-					out += c;
+					if (c == ';') {
+						out += "\xcd\xbe";
+					} else {
+						out += c;
+					}
 				}
 			}
 		}
@@ -317,61 +362,58 @@ std::string bl::emplacement::save() const {
 		// `=` introduces a world ID. `>` is the same but indicates that
 		// the block is activated. Finally, `^` introduces wires.
 
-		auto wire_span_it{in_wires.find(id)};
-		bool has_wires{wire_span_it != in_wires.cend()};
+		auto cur_incoming_it{incoming.find(id)};
+		bool has_wires{cur_incoming_it != incoming.cend()};
 
-		std::span<bl::block_wire const> wire_span{};
-		if (has_wires) { wire_span = wire_span_it->second; }
-
-		auto wire_it{wire_span.begin()};
+		std::span<block_wire const> cur_incoming{};
+		if (has_wires) { cur_incoming = cur_incoming_it->second; }
 
 		out += blk.activated ? '>' : (has_wires ? '^' : '=');
 
 		// Destination connector.
-		if (has_wires) { out += wire_it->to_con; }
+		if (has_wires) { out += cur_incoming.front().to_con; }
 
 		std::size_t cur_world_id{world_ids.at(id)};
 
 		// Destination world ID.
-		out += bl::encode_world_id(cur_world_id);
+		out += encode_world_id(cur_world_id);
 
 		if (!has_wires) {
 			out += ';';
 			continue;
 		}
 
-		auto from_world_id1{world_ids.at(wire_it->from_blk)};
+		auto from_world_id1{
+			world_ids.at(cur_incoming.front().from_blk)
+		};
+
 		bool to_self1{cur_world_id == from_world_id1};
 
 		out += to_self1 ? '-' : '_';
 
 		// Source connector.
-		out += wire_it->from_con;
+		out += cur_incoming.front().from_con;
 
-		// Source world ID. This is omitted if the wire is
-		// targetting itself.
-		if (!to_self1) { out += bl::encode_world_id(from_world_id1); }
-
-		++wire_it;
+		// Source world ID. This is omitted if the wire is targeting
+		// itself.
+		if (!to_self1) { out += encode_world_id(from_world_id1); }
 
 		// Now for the rest of the wires.
-		for (; wire_it != wire_span.end(); ++wire_it) {
-			auto from_world_id{world_ids.at(wire_it->from_blk)};
+		for (auto const& wire: cur_incoming | std::views::drop(1)) {
+			auto from_world_id{world_ids.at(wire.from_blk)};
 			bool to_self{cur_world_id == from_world_id};
 
 			out += to_self ? '*' : '.';
 
 			// Destination connector.
-			out += wire_it->to_con;
+			out += wire.to_con;
 
 			// Source world ID. This is omitted if the wire is
-			// targetting itself.
-			if (!to_self) {
-				out += bl::encode_world_id(from_world_id);
-			}
+			// targeting itself.
+			if (!to_self) { out += encode_world_id(from_world_id); }
 
 			// Source connector.
-			out += wire_it->from_con;
+			out += wire.from_con;
 		}
 
 		// Block terminator.
@@ -382,4 +424,284 @@ std::string bl::emplacement::save() const {
 	if (!this->blks.empty()) { out.pop_back(); }
 
 	return out;
+}
+
+bl::selection::selection(bl::emplacement& e_): e{e_} {
+	this->blks.reserve(this->e.blks.size());
+	for (auto const& [id, blk]: this->e.blks) { this->blks.push_back(id); }
+
+	this->wires.reserve(this->e.wires.size());
+	for (auto const& [id, wires]: this->e.wires) {
+		this->wires.push_back(id);
+	}
+}
+
+static bool in_region(bl::vec3 p, bl::vec3 a, bl::vec3 b) noexcept {
+	return ((p.x >= a.x && p.x <= b.x) || (p.x >= b.x && p.x <= a.x))
+		&& ((p.y >= a.y && p.y <= b.y) || (p.y >= b.y && p.y <= a.y))
+		&& ((p.z >= a.z && p.z <= b.z) || (p.z >= b.z && p.z <= a.z));
+}
+
+bl::selection bl::selection::basic_region(vec3 a, vec3 b) const {
+	selection s{this->e, {}, {}};
+	s.wires = this->wires;
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+		if (in_region(it->second.pos, a, b)) { s.blks.push_back(id); }
+	}
+
+	return s;
+}
+
+bl::double3 bl::selection::basic_center() const noexcept {
+	double3 sum{};
+	std::size_t s{};
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		vec3 p{it->second.pos};
+
+		sum.x += p.x;
+		sum.y += p.y;
+		sum.z += p.z;
+
+		++s;
+	}
+
+	return {sum.x / s, sum.y / s, sum.z / s};
+}
+
+std::pair<bl::vec3, bl::vec3> bl::selection::basic_bounds() const noexcept {
+	bl::vec3 a{255};
+	bl::vec3 b{};
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		vec3 p{it->second.pos};
+
+		a.x = std::min(a.x, p.x);
+		a.y = std::min(a.y, p.y);
+		a.z = std::min(a.z, p.z);
+
+		b.x = std::max(b.x, p.x);
+		b.y = std::max(b.y, p.y);
+		b.z = std::max(b.z, p.z);
+	}
+
+	return {a, b};
+}
+
+// Get the position of the opposite corner of a block.
+static bl::vec3 get_block_corner(bl::block const& blk) {
+	auto [x, y, z]{blk.rot};
+	auto o{bl::rotate(traits(blk.name).off, {x, y, z})};
+
+	return bl::vec3(blk.pos.x + o.x, blk.pos.y + o.y, blk.pos.z + o.z);
+}
+
+bl::selection bl::selection::inclusive_region(vec3 a, vec3 b) const {
+	selection s{this->e, {}, {}};
+	s.wires = this->wires;
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		if (in_region(it->second.pos, a, b)
+			&& in_region(get_block_corner(it->second), a, b)) {
+			s.blks.push_back(id);
+		}
+	}
+
+	return s;
+}
+
+bl::selection bl::selection::exclusive_region(vec3 a, vec3 b) const {
+	selection s{this->e, {}, {}};
+	s.wires = this->wires;
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		if (in_region(it->second.pos, a, b)
+			|| in_region(get_block_corner(it->second), a, b)) {
+			s.blks.push_back(id);
+		}
+	}
+
+	return s;
+}
+
+bl::double3 bl::selection::center() const noexcept {
+	double3 sum{};
+	std::size_t s{};
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		vec3 p{it->second.pos};
+		vec3 q{get_block_corner(it->second)};
+
+		sum.x += p.x + q.x;
+		sum.y += p.y + q.y;
+		sum.z += p.z + q.z;
+
+		++s;
+	}
+
+	s *= 2;
+
+	return {sum.x / s, sum.y / s, sum.z / s};
+}
+
+std::pair<bl::vec3, bl::vec3> bl::selection::bounds() const noexcept {
+	bl::vec3 a{255};
+	bl::vec3 b{};
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		vec3 p{it->second.pos};
+		vec3 q{get_block_corner(it->second)};
+
+		a.x = std::min({a.x, p.x, q.x});
+		a.y = std::min({a.y, p.y, q.y});
+		a.z = std::min({a.z, p.z, q.z});
+
+		b.x = std::max({b.x, p.x, q.x});
+		b.y = std::max({b.y, p.y, q.y});
+		b.z = std::max({b.z, p.z, q.z});
+	}
+
+	return {a, b};
+}
+
+void bl::selection::move(offset3 o) noexcept {
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		int nx{it->second.pos.x + o.x};
+		int ny{it->second.pos.y + o.y};
+		int nz{it->second.pos.z + o.z};
+
+		if (nx < 0
+			|| nx > 255
+			|| ny < 0
+			|| ny > 255
+			|| nz < 0
+			|| nz > 255) {
+			this->e.remove(id);
+			continue;
+		}
+
+		it->second.pos.x = nx;
+		it->second.pos.y = ny;
+		it->second.pos.z = nz;
+	}
+}
+
+// Convert a region to a position plus a non-negative offset.
+static std::pair<bl::vec3, bl::vec3>
+simplify_region(bl::vec3 a, bl::vec3 b) noexcept {
+	using std::abs;
+	using std::min;
+
+	return {bl::vec3(min(a.x, b.x), min(a.y, b.y), min(a.z, b.z)),
+		bl::vec3(abs(a.x - b.x), abs(a.y - b.y), abs(a.z - b.z))};
+}
+
+static bl::vec3 block_offset_to_size(bl::offset3 o) noexcept {
+	return bl::vec3(
+		std::abs(o.x) + 1, std::abs(o.y) + 1, std::abs(o.z) + 1
+	);
+}
+
+static void rot(
+	std::uint_least8_t& r, std::uint8_t& x, std::uint8_t& y, int d, int o
+) noexcept {
+	o %= 4;
+	if (o < 0) { o += 4; }
+	r = (r + o) % 4;
+
+	std::pair<std::uint8_t, std::uint8_t> n{};
+
+	switch (o) {
+	case 0: n = {x, y}; break;
+	case 1: n = {d - y, x}; break;
+	case 2: n = {d - x, d - y}; break;
+	case 3: n = {y, d - x}; break;
+	}
+
+	std::tie(x, y) = n;
+}
+
+void bl::selection::rotate(offset3 o, vec3 a, vec3 b) {
+	auto [reg_p, reg_o]{simplify_region(a, b)};
+	if (reg_o.x != reg_o.y || reg_o.y != reg_o.z) {
+		throw std::invalid_argument("region must be a cube");
+	}
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		auto& blk{it->second};
+
+		rot(blk.rot.z, blk.pos.x, blk.pos.y, reg_o.x, o.z);
+		rot(blk.rot.x, blk.pos.y, blk.pos.z, reg_o.x, o.x);
+		rot(blk.rot.y, blk.pos.z, blk.pos.x, reg_o.x, o.y);
+	}
+}
+
+bool bl::selection::basic_pack(vec3 a, vec3 b) {
+	bool everything_fit{true};
+	auto [p, o]{simplify_region(a, b)};
+	auto reg_s{offset3(o.x + 1, o.y + 1, o.z + 1)};
+	offset3 c{};
+	std::uint8_t height{};
+	std::uint8_t depth{};
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		offset3 blk_o{traits(it->second.name).off};
+		vec3 blk_s{block_offset_to_size(blk_o)};
+
+		if (c.x + blk_s.x > reg_s.x) {
+			c.x = 0;
+			c.y += height;
+			height = 0;
+			if (c.y + blk_s.y > reg_s.y) {
+				c.y = 0;
+				c.z += depth;
+				depth = 0;
+				if (c.z + blk_s.z > reg_s.z) {
+					c.z = 0;
+					everything_fit = false;
+				}
+			}
+		}
+
+		it->second.pos = vec3(p.x + c.x, p.y + c.y, p.z + c.z);
+		if (blk_o.x < 0) { it->second.pos.x -= blk_o.x; }
+		if (blk_o.y < 0) { it->second.pos.y -= blk_o.y; }
+		if (blk_o.z < 0) { it->second.pos.z -= blk_o.z; }
+
+		c.x += blk_s.x;
+		height = std::max(height, blk_s.y);
+		depth = std::max(depth, blk_s.z);
+	}
+
+	return everything_fit;
 }

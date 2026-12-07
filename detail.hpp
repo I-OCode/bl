@@ -1,7 +1,8 @@
 #pragma once
 
+#include <charconv>
 #include <optional>
-#include <string_view>
+#include <system_error>
 
 // Simple function to check if a character is one of the given characters in
 // `set`.
@@ -11,6 +12,35 @@ inline bool is_one_of(std::optional<char> c, std::string_view set) noexcept {
 	}
 
 	return false;
+}
+
+template<class type>
+type from_chars_(std::string_view s, auto extra) {
+	type v{};
+	auto [ptr,
+		ec]{std::from_chars(s.data(), s.data() + s.size(), v, extra)};
+
+	if (ec != std::errc()) {
+		throw std::invalid_argument(std::make_error_code(ec).message());
+	}
+
+	if (ptr != s.data() + s.size()) {
+		throw std::invalid_argument("invalid number");
+	}
+
+	return v;
+}
+
+template<std::integral type>
+type from_chars(std::string_view s, int base = 10) {
+	return from_chars_<type>(s, base);
+}
+
+template<std::floating_point type>
+type from_chars(
+	std::string_view s, std::chars_format fmt = std::chars_format::general
+) {
+	return from_chars_<type>(s, fmt);
 }
 
 // Stream-like/stream-based string parser.

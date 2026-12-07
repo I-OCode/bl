@@ -1,19 +1,25 @@
 root = true
 
-[*.{c,cpp,h,hpp,py,txt,md}]
+[*.{cpp,hpp,py,v,lib,txt,md}]
 end_of_line = lf
 charset = utf-8
 insert_final_newline = true
 
-[*.{c,cpp,h,hpp,py,txt}]
+[*.{cpp,hpp,py,v,lib,txt}]
 trim_trailing_whitespace = true
 
-[*.{c,cpp,h,hpp}]
+[*.{py,lib,v}]
+indent_style = space
+
+[*.{cpp,hpp}]
 indent_style = tab
 indent_size = 8
 tab_width = 8
 
-[*.py]
-indent_style = space
+[*.{py,lib}]
 indent_size = 4
 tab_width = 4
+
+[*.v]
+indent_size = 2
+tab_width = 2

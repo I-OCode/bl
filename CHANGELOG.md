@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.10.0
+
+- Removed the following things:
+  - `bl::major`
+  - `bl::minor`
+  - `bl::patch`
+  - `bl::text_cfg`
+- Switched `bl::emplacement::remove()` and `bl::emplacement::disconnect()` to
+  return `bool`s.
+- Added the following things:
+  - `BL_SYNTH` CMake option
+  - `BL_MAJOR` macro
+  - `BL_MINOR` macro
+  - `BL_PATCH` macro
+  - `BL_VERSION` macro
+  - `bl::offset3` class
+  - `bl::block_name_traits::off`
+  - `bl::emplacement::merge()`
+  - `bl::emplacement::synth()`
+  - `bl::selection` class
+  - `bl::selection::select()`
+  - `bl::selection::transform()`
+  - `bl::selection::basic_region()`
+  - `bl::selection::basic_center()`
+  - `bl::selection::basic_bounds()`
+  - `bl::selection::inclusive_region()`
+  - `bl::selection::exclusive_region()`
+  - `bl::selection::center()`
+  - `bl::selection::bounds()`
+  - `bl::selection::move()`
+  - `bl::selection::rotate()`
+  - `bl::selection::basic_pack()`
+  - `bl::rotate()`
+- Fixed handling of semicolons and backticks in block values.
+- Made savestring parser and encoder more permissive with wires; wires that
+  reference non-existent blocks will not cause an error.
+- Several `_cfg` class constructors no longer cause demons to fly out of your
+  nose when given truncated data.
+- Fixed savestring parser not working on activated blocks with incoming wires.
+
 ## 0.9.1
 
 Small fixes to make the code compile on MSVC.

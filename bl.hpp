@@ -1,10 +1,9 @@
 #pragma once
 
-#include <array>
 #include <bitset>
 #include <cstdint>
+#include <functional>
 #include <map>
-#include <unordered_map>
 
 #ifdef BL_FORMATTER_SPECIALIZATIONS
 	#include <format>
@@ -14,12 +13,6 @@
 ///  The main namespace for the bl library. For a thorough explanation of how
 ///  Build Logic's savestring format works, see the `DOCS.md` file.
 namespace bl {
-	// See https://semver.org/
-
-	inline constexpr unsigned major{0};
-	inline constexpr unsigned minor{9};
-	inline constexpr unsigned patch{1};
-
 	/// \brief
 	///  Array of cake slices, for convenience. Bitwise OR these slices
 	///  together to make combinations of slices, which you can then put
@@ -30,11 +23,6 @@ namespace bl {
 	inline constexpr std::array<std::uint8_t, 8> cake{
 		1 << 5, 1 << 3, 1 << 4, 1 << 1, 1 << 2, 1 << 7, 1 << 0, 1 << 6
 	};
-
-	/// \brief
-	///  Namespace dedicated to connectors, for convenience. This way you
-	///  can type `bl::con::eAND_Gate::a` instead of `'1'`.
-	namespace con {}
 
 	/// \brief Block names.
 	/// \note
@@ -318,6 +306,43 @@ namespace bl {
 		ePyramid   ///< Pyramid
 	};
 
+	/// \brief Basic 3D vector.
+	/// \tparam type An integral or floating-point type.
+	template<class type>
+		requires std::integral<type> || std::floating_point<type>
+	class basic3 {
+	public:
+		using value_type = type;
+
+		type x{}; ///< X-axis.
+		type y{}; ///< Y-axis.
+		type z{}; ///< Z-axis.
+
+		basic3() noexcept = default;
+
+		/// \brief Constructor.
+		/// \param[in] a First component.
+		/// \param[in] b Second component.
+		/// \param[in] c Third component.
+		basic3(type a, type b, type c) noexcept: x{a}, y{b}, z{c} {}
+
+		/// \brief
+		///  Shorthand constructor for filling the entire vector to a
+		///  single value.
+		/// \param[in] v The value.
+		basic3(type v) noexcept: basic3(v, v, v) {}
+
+		bool operator==(basic3 const&) const noexcept = default;
+	};
+
+	/// \brief Basic 3D vector with `double` components.
+	using double3 = basic3<double>;
+
+	/// \brief
+	///  Basic 3D vector with `std::int_least16_t` components. This is
+	///  basically a signed version of `bl::vec3` just for calculations.
+	using offset3 = basic3<std::int_least16_t>;
+
 	/// \brief
 	///  Some constant properties and info that is associated with every
 	///  block name.
@@ -325,9 +350,9 @@ namespace bl {
 	private:
 		block_name_traits(
 			std::string_view name_, std::string_view encoded_,
-			std::size_t id_, bool component_
+			std::size_t id_, offset3 off_, bool component_
 		) noexcept:
-			name{name_}, encoded{encoded_}, id{id_},
+			name{name_}, encoded{encoded_}, id{id_}, off{off_},
 			component{component_} {}
 
 		static block_name_traits doit(block_name name);
@@ -338,6 +363,8 @@ namespace bl {
 		std::string_view const encoded{}; ///< The encoded version of
 						  ///< the block.
 		std::size_t const id{};		  ///< Block ID.
+		offset3 const off{};	///< Offset from the block origin to the
+					///< opposite corner of the block.
 		bool const component{}; ///< `true` if the block is a component,
 					///< `false` otherwise.
 
@@ -542,31 +569,6 @@ struct std::hash<bl::rotation> {
 };
 
 namespace bl {
-	/// \brief Basic 3D vector with `double` components.
-	class double3 {
-	public:
-		double x; ///< X-axis.
-		double y; ///< Y-axis.
-		double z; ///< Z-axis.
-
-		double3() noexcept = default;
-
-		/// \brief Constructor.
-		/// \param[in] a First component.
-		/// \param[in] b Second component.
-		/// \param[in] c Third component.
-		double3(double a, double b, double c) noexcept:
-			x{a}, y{b}, z{c} {}
-
-		/// \brief
-		///  Shorthand constructor for filling the entire vector to a
-		///  single value.
-		/// \param[in] v The value.
-		double3(double v) noexcept: double3(v, v, v) {}
-
-		bool operator==(double3 const&) const noexcept = default;
-	};
-
 	/// \brief Configuration for `Delay`s.
 	class delay_cfg {
 	public:
@@ -597,24 +599,6 @@ namespace bl {
 		timer_cfg(std::string_view v);
 
 		bool operator==(timer_cfg const&) const noexcept = default;
-
-		/// \brief Convert the configuration to a value.
-		/// \returns The stringified configuration.
-		std::string to_value() const;
-	};
-
-	/// \brief Configuration for signs and `Text Button`s.
-	class text_cfg {
-	public:
-		std::string text{}; ///< Text.
-
-		text_cfg() = default;
-
-		/// \brief Construct from a value.
-		/// \param[in] v A value.
-		text_cfg(std::string_view v);
-
-		bool operator==(text_cfg const&) const noexcept = default;
 
 		/// \brief Convert the configuration to a value.
 		/// \returns The stringified configuration.
@@ -1100,17 +1084,15 @@ namespace bl {
 
 		/// \brief Remove a block.
 		/// \param[in] blk The block `unique_id` to remove.
-		/// \returns
-		///  The number of blocks with the unique ID `blk` removed.
-		std::size_t remove(unique_id const& blk) noexcept {
+		/// \returns `true` if a block was removed, `false` otherwise.
+		bool remove(unique_id const& blk) noexcept {
 			return this->blks.erase(blk);
 		}
 
 		/// \brief Remove a wire.
 		/// \param[in] wire The wire `unique_id` to remove.
-		/// \returns
-		///  The number of wires with the unique ID `wire` removed.
-		std::size_t disconnect(unique_id const& wire) noexcept {
+		/// \returns `true` if a wire was removed, `false` otherwise.
+		bool disconnect(unique_id const& wire) noexcept {
 			return this->wires.erase(wire);
 		}
 
@@ -1123,6 +1105,188 @@ namespace bl {
 		/// \brief Convert the emplacement into a savestring.
 		/// \returns The savestring.
 		std::string save() const;
+
+		/// \brief
+		///  Merge another emplacement into the emplacement. This is
+		///  equivalent to using `merge()` on the `blks` and `wires`
+		///  members.
+		/// \param[in] src An emplacement.
+		void merge(emplacement& src) {
+			this->blks.merge(src.blks);
+			this->wires.merge(src.wires);
+		}
+
+		/// \brief
+		///  Merge another emplacement into the emplacement. This is
+		///  equivalent to using `merge()` on the `blks` and `wires`
+		///  members.
+		/// \param[in] src An emplacement.
+		void merge(emplacement&& src) {
+			this->blks.merge(src.blks);
+			this->wires.merge(src.wires);
+		}
+
+		/// \brief
+		///  Append `-p ...` (where `...` is the synthesis script) to
+		///  `cmd`, run it, and then convert the synthesized design to
+		///  logic components. The first element of `cmd` should be the
+		///  path to the Yosys executable. The top module's ports are
+		///  converted to `LED`s and `4 LEDs`'s. Each `LED` or `4 LEDs`
+		///  has a `Sign` in the same position with the port name and
+		///  the bit slice written on it. The logic components are
+		///  placed at (0, 0, 0) and the LEDs and signs are placed in a
+		///  monotonically increasing order. The module with the 'top'
+		///  attribute set to 1 is used as the top module.
+		/// \param[in] cmd A list of arguments.
+		/// \param[in] read_stdout
+		///  A function that is called with Yosys output.
+		/// \param[in] read_stderr
+		///  A function that is called with Yosys output.
+		/// \param[in] fsm Whether to run the `fsm` Yosys command.
+		/// \param[in] share Whether to run the `share` Yosys command.
+		void
+		synth(std::vector<std::string> const& cmd,
+			std::function<void(std::string_view)> read_stdout
+			= nullptr,
+			std::function<void(std::string_view)> read_stderr
+			= nullptr,
+			bool fsm = true, bool share = true);
+	};
+
+	/// \brief
+	///  Selections. This represents a non-owning view/slice/selection into
+	///  an emplacement.
+	class selection {
+	public:
+		emplacement& e;
+		std::vector<unique_id> blks{};
+		std::vector<unique_id> wires{};
+
+		/// \brief
+		///  Construct from an emplacement. All blocks and wires in the
+		///  emplacement are added to the selection.
+		/// \param[in] e_ An emplacement.
+		selection(emplacement& e_);
+
+		/// \brief Construct from an emplacement.
+		/// \param[in] e_ An emplacement.
+		/// \param[in] blks_ A list of IDs of blocks.
+		/// \param[in] wires_ A list of IDs of wires.
+		selection(
+			emplacement& e_, std::vector<unique_id> const& blks_,
+			std::vector<unique_id> const& wires_
+		): e{e_}, blks{blks_}, wires{wires_} {}
+
+		/// \brief
+		///  Make a new selection of the blocks that satisfy a predicate
+		///  and all wires in the selection.
+		/// \param[in] pred A predicate accepting a `bl::block`.
+		/// \returns A selection.
+		selection
+		select(std::predicate<block const&> auto&& pred) const {
+			selection s{this->e, {}, {}};
+			s.wires = this->wires;
+
+			for (auto const& id: this->blks) {
+				auto it{this->e.blks.find(id)};
+				if (it == this->e.blks.cend()) { continue; }
+				if (pred(it->second)) { s.blks.push_back(id); }
+			}
+
+			return s;
+		}
+
+		/// \brief Execute a function on every block in the selection.
+		/// \param[in] fn A function accepting a `bl::block&`.
+		void transform(std::invocable<block&> auto&& fn) const {
+			for (auto const& id: this->blks) {
+				auto it{this->e.blks.find(id)};
+				if (it == this->e.blks.cend()) { continue; }
+				fn(it->second);
+			}
+		}
+
+		/// \brief
+		///  Make a new selection of the blocks in a region and all
+		///  wires in the selection. This function only considers block
+		///  positions and not block sizes.
+		/// \param[in] a A corner of the region.
+		/// \param[in] b An oppposite of the region.
+		/// \returns A selection.
+		selection basic_region(vec3 a, vec3 b) const;
+
+		/// \brief
+		///  Calculate the center of the selection by getting the
+		///  average of all block positions. This function doesn't
+		///  consider block sizes so the result may be slightly wrong.
+		/// \returns A position.
+		double3 basic_center() const noexcept;
+
+		/// \brief
+		///  Make a bounding box of the blocks in the selection. This
+		///  function doesn't consider block sizes so the result may be
+		///  slightly wrong. Given `auto [a, b]{sel.basic_bounds()};`,
+		///  `b.x >= a.x && b.y >= a.y && b.z >= a.z`, except if there
+		///  are no blocks, in which case
+		///  `a == bl::vec3(255) && b == bl::vec3()`.
+		/// \returns
+		///  A pair of positions representing the two opposite corners
+		///  of the bounding box.
+		std::pair<vec3, vec3> basic_bounds() const noexcept;
+
+		/// \brief
+		///  `bl::selection::basic_region()` but block sizes and
+		///  rotations are considered. Blocks have to be fully inside
+		///  the region to be selected.
+		/// \param[in] a A corner of the region.
+		/// \param[in] b An oppposite of the region.
+		/// \returns A selection.
+		selection inclusive_region(vec3 a, vec3 b) const;
+
+		/// \brief
+		///  `bl::selection::basic_region()` but block sizes and
+		///  rotations are considered. Blocks only have to be partially
+		///  inside the region to be selected.
+		/// \param[in] a A corner of the region.
+		/// \param[in] b An oppposite of the region.
+		/// \returns A selection.
+		selection exclusive_region(vec3 a, vec3 b) const;
+
+		/// \brief
+		///  `bl::selection::basic_center()` but block sizes and
+		///  rotations are considered.
+		/// \returns A position.
+		double3 center() const noexcept;
+
+		/// \brief
+		///  `bl::selection::basic_bounds()` but block sizes and
+		///  rotations are considered.
+		/// \returns
+		///  A pair of positions representing the two opposite corners
+		///  of the bounding box.
+		std::pair<vec3, vec3> bounds() const noexcept;
+
+		/// \brief
+		///  Move the blocks in the selection. Blocks moved outside the
+		///  world's bounds are removed.
+		/// \param[in] o An offset.
+		void move(offset3 o) noexcept;
+
+		/// \brief
+		///  Rotate blocks about the center of a region. The region must
+		///  be a cube.
+		/// \param[in] o A rotation offset.
+		/// \param[in] a A corner of the region.
+		/// \param[in] b Another corner of the region.
+		void rotate(offset3 o, vec3 a = {}, vec3 b = {255});
+
+		/// \brief
+		///  Pack all blocks into a region. Blocks that didn't fit in
+		///  the region are clipped into the other blocks.
+		/// \param[in] a A corner of the region.
+		/// \param[in] b An opposite corner of the region.
+		/// \returns `true` if all blocks fit, `false` otherwise.
+		bool basic_pack(vec3 a = {}, vec3 b = {255});
 	};
 
 	/// \brief Helper function to retrieve the traits of a block name.
@@ -1252,11 +1416,18 @@ namespace bl {
 	/// \param[in] v A character.
 	/// \returns An unsigned integer.
 	std::uint8_t decode_bl82(char v);
+
+	/// \brief Rotate a 3D position about (0, 0, 0).
+	/// \param[in] p A position.
+	/// \param[in] o A rotation offset.
+	/// \returns A position.
+	offset3 rotate(offset3 p, offset3 o) noexcept;
 }
 
 #ifdef BL_FORMATTER_SPECIALIZATIONS
 template<>
-struct std::formatter<bl::vec3> {
+class std::formatter<bl::vec3> {
+public:
 	constexpr auto parse(std::format_parse_context& ctx) {
 		return ctx.begin();
 	}
@@ -1267,7 +1438,8 @@ struct std::formatter<bl::vec3> {
 };
 
 template<>
-struct std::formatter<bl::rotation> {
+class std::formatter<bl::rotation> {
+public:
 	constexpr auto parse(std::format_parse_context& ctx) {
 		return ctx.begin();
 	}
@@ -1278,7 +1450,8 @@ struct std::formatter<bl::rotation> {
 };
 
 template<>
-struct std::formatter<bl::double3> {
+class std::formatter<bl::double3> {
+public:
 	constexpr auto parse(std::format_parse_context& ctx) {
 		return ctx.begin();
 	}
@@ -1287,7 +1460,24 @@ struct std::formatter<bl::double3> {
 		return std::format_to(ctx.out(), "({}, {}, {})", v.x, v.y, v.z);
 	}
 };
+
+template<>
+class std::formatter<bl::offset3> {
+public:
+	constexpr auto parse(std::format_parse_context& ctx) {
+		return ctx.begin();
+	}
+
+	auto format(bl::offset3 v, std::format_context& ctx) const {
+		return std::format_to(ctx.out(), "({}, {}, {})", v.x, v.y, v.z);
+	}
+};
 #endif
+
+/// \brief
+///  Namespace dedicated to connectors, for convenience. This way you can type
+///  `bl::con::eAND_Gate::a` instead of `'1'`.
+namespace bl::con {}
 
 /// \brief AND Gate
 namespace bl::con::eAND_Gate {

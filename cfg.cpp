@@ -2,12 +2,11 @@
 #include "detail.hpp"
 #include <algorithm>
 #include <format>
-#include <ranges>
 
 // An extension of `stream` for parsing block values.
 class value_stream: public stream {
 public:
-	std::string_view parse_str();
+	std::string parse_str();
 	double parse_num();
 	bl::double3 parse_units();
 };
@@ -26,24 +25,6 @@ static std::uint16_t bitrev16(std::uint16_t v) {
 	return bitrev8(v & 0xFF) << 8 | bitrev8(v >> 8);
 }
 
-template<class type>
-static type from_chars(std::string_view s, char const** ret_ptr = nullptr) {
-	type v{};
-	auto [ptr, ec]{std::from_chars(s.data(), s.data() + s.size(), v)};
-
-	if (ec != std::errc()) {
-		throw std::invalid_argument(std::make_error_code(ec).message());
-	}
-
-	if (ret_ptr == nullptr && ptr != s.data() + s.size()) {
-		throw std::invalid_argument("invalid number");
-	}
-
-	if (ret_ptr != nullptr) { *ret_ptr = ptr; }
-
-	return v;
-}
-
 static std::string str_to_value(std::string const& s) {
 	if (s.empty()) {
 		// The game uses a backtick in place of the length to represent
@@ -51,14 +32,24 @@ static std::string str_to_value(std::string const& s) {
 		return "`";
 	}
 
+	std::string s2{};
+	s2.reserve(s.size());
+	for (auto c: s) {
+		if (c == ';') {
+			s2 += "\xcd\xbe";
+		} else {
+			s2 += c;
+		}
+	}
+
 	// If the length is too long to fit in the BL82 charset then the game
 	// uses an alternative format where `|` and `~` are the beginning and
 	// ending delimiters, respectively.
-	if (s.length() > 82) {
-		return '|' + bl::encode_world_id(s.length()) + '~' + s;
+	if (s2.length() > 82) {
+		return '|' + bl::encode_world_id(s2.length()) + '~' + s2;
 	}
 
-	return bl::encode_bl82(s.length() - 1) + s;
+	return bl::encode_bl82(s2.length() - 1) + s2;
 }
 
 static std::string num_to_value(double v) {
@@ -92,9 +83,13 @@ static std::string units_to_value(bl::double3 v) {
 	return str_to_value(s);
 }
 
-std::string_view value_stream::parse_str() {
-	if (this->peek_single() == '`') { return ""; }
+std::string value_stream::parse_str() {
+	if (this->peek_single() == '`') {
+		this->read_single();
+		return "";
+	}
 
+	std::string_view s{};
 	if (this->peek_single() == '|') {
 		// Consume the `|`.
 		this->read_single();
@@ -107,12 +102,31 @@ std::string_view value_stream::parse_str() {
 		// Consume the `~`.
 		this->read_single();
 
-		return this->read(len).value();
+		s = this->read(len).value();
+	} else {
+		std::size_t len{
+			bl::decode_bl82(this->read_single().value()) + 1u
+		};
+
+		s = this->read(len).value();
 	}
 
-	std::size_t len{bl::decode_bl82(this->read_single().value()) + 1u};
+	stream main{s};
+	std::string s2{};
+	s2.reserve(s.size());
 
-	return this->read(len).value();
+	while (!main.eof()) {
+		char c{main.read_single().value()};
+		if (c == '\xcd' || main.peek_single() == '\xbe') {
+			main.read_single();
+			s2 += ';';
+			continue;
+		}
+
+		s2 += c;
+	}
+
+	return s2;
 }
 
 double value_stream::parse_num() {
@@ -120,7 +134,8 @@ double value_stream::parse_num() {
 }
 
 bl::double3 value_stream::parse_units() {
-	stream main{this->parse_str()};
+	std::string s{this->parse_str()};
+	stream main{s};
 	std::array<double, 3> nums{};
 	std::size_t axis{};
 
@@ -165,7 +180,8 @@ bl::double3 value_stream::parse_units() {
 }
 
 bl::delay_cfg::delay_cfg(std::string_view v) {
-	this->interval = decode_delay_interval(v.front());
+	stream s{v};
+	this->interval = decode_delay_interval(s.read_single().value());
 }
 
 std::string bl::delay_cfg::to_value() const {
@@ -173,35 +189,12 @@ std::string bl::delay_cfg::to_value() const {
 }
 
 bl::timer_cfg::timer_cfg(std::string_view v) {
-	this->interval = decode_timer_interval(v.front());
+	stream s{v};
+	this->interval = decode_timer_interval(s.read_single().value());
 }
 
 std::string bl::timer_cfg::to_value() const {
 	return {traits(this->interval).encoded};
-}
-
-bl::text_cfg::text_cfg(std::string_view v) { this->text = v; }
-
-std::string bl::text_cfg::to_value() const {
-	std::string s{};
-	for (char c: this->text) {
-		// We cannot have `;` as-is in the value because then it could
-		// be confused for a block terminator. The game originally
-		// replaced all `;`s with `:`s (colons) in signs, but now the
-		// game replaces them with `;`s instead. Confused? Exactly. The
-		// game replaces semicolons with Greek question marks. Very
-		// cheeky, Tomtom.
-
-		// Normal semicolon here...
-		if (c == ';') {
-			// ...and Greek question mark here.
-			s += ";";
-		} else {
-			s += c;
-		}
-	}
-
-	return s;
 }
 
 bl::legacy_kill_module_cfg::legacy_kill_module_cfg(std::string_view v) {
@@ -218,11 +211,12 @@ std::string bl::legacy_kill_module_cfg::to_value() const {
 }
 
 bl::dip_switches_cfg::dip_switches_cfg(std::string_view v) {
-	this->val = bl::decode_bl71(v.front());
+	stream s{v};
+	this->val = decode_bl71(s.read_single().value());
 }
 
 std::string bl::dip_switches_cfg::to_value() const {
-	return {bl::encode_bl71(this->val)};
+	return {encode_bl71(this->val)};
 }
 
 bl::eeprom_cfg::eeprom_cfg(std::string_view v) {
@@ -257,7 +251,9 @@ std::string bl::eeprom_cfg::to_value() const {
 }
 
 bl::block_placer_cfg::block_placer_cfg(std::string_view v) {
-	std::string_view str_id{v | std::views::take(v.length() - 1)};
+	stream s{v};
+
+	std::string_view str_id{s.read(s.chars_left() - 1).value()};
 	if (str_id == "Error") {
 		this->name = block_name::eErreur;
 	} else {
@@ -265,7 +261,7 @@ bl::block_placer_cfg::block_placer_cfg(std::string_view v) {
 		this->name = block_name_from_block_id(id);
 	}
 
-	this->rot = v.back();
+	this->rot = s.read_single().value();
 }
 
 std::string bl::block_placer_cfg::to_value() const {
@@ -339,18 +335,15 @@ std::string bl::speaker_cfg::to_value() const {
 bl::teleport_module_cfg::teleport_module_cfg(std::string_view v) {
 	value_stream s{v};
 	this->show_range = s.parse_num();
-	std::string offset{s.parse_str()};
+	std::string offset_str{s.parse_str()};
+	stream offset{offset_str};
 	this->range = s.parse_num();
 
-	std::string_view view{offset};
-	auto p{view.data()};
-	std::array<double, 3> arr{};
-	for (auto& item: arr) {
-		item = from_chars<double>({p, view.data() + view.size()}, &p);
-		++p;
-	}
-
-	this->tp_offset = {arr[0], arr[1], arr[2]};
+	this->tp_offset.x = from_chars<double>(offset.read_until(" "));
+	offset.read_single();
+	this->tp_offset.y = from_chars<double>(offset.read_until(" "));
+	offset.read_single();
+	this->tp_offset.z = from_chars<double>(offset.read_until(""));
 }
 
 std::string bl::teleport_module_cfg::to_value() const {
@@ -419,12 +412,11 @@ std::string bl::precise_randomizer_cfg::to_value() const {
 }
 
 bl::buzzer_cfg::buzzer_cfg(std::string_view v) {
-	this->pitch = bl::decode62(v.front());
+	stream s{v};
+	this->pitch = decode62(s.read_single().value());
 }
 
-std::string bl::buzzer_cfg::to_value() const {
-	return {bl::encode62(this->pitch)};
-}
+std::string bl::buzzer_cfg::to_value() const { return {encode62(this->pitch)}; }
 
 bl::cake_cfg::cake_cfg(std::string_view v) { this->val = decode_world_id(v); }
 
@@ -490,7 +482,7 @@ bl::keypad_cfg::keypad_cfg(std::string_view v) {
 		// Consume the `:`, if there was any.
 		code.read_single();
 
-		std::size_t num{bl::decode_world_id(chunk)};
+		std::size_t num{decode_world_id(chunk)};
 		std::string decoded{std::format("{}", num)};
 
 		// Drop the leading `1` in `decoded` and append it to the code
@@ -508,7 +500,7 @@ std::string bl::keypad_cfg::to_value() const {
 		code += ':';
 	}
 
-	if (code.back() == ':') { code.pop_back(); }
+	if (!code.empty() && code.back() == ':') { code.pop_back(); }
 
 	return num_to_value(this->unlock_on_enter_key)
 		+ num_to_value(this->unlocked_time)
