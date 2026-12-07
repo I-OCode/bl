@@ -995,11 +995,13 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def_readwrite("blks", &bl::selection::blks)
 		.def_readwrite("wires", &bl::selection::wires)
 		.def(py::init<bl::selection const&>())
-		.def(py::init<bl::emplacement&>())
+		.def(py::init<bl::emplacement&>(), py::keep_alive<1, 2>())
 		.def(py::init<
-			bl::emplacement&, std::vector<bl::unique_id> const&,
-			std::vector<bl::unique_id> const&
-		>())
+			     bl::emplacement&,
+			     std::vector<bl::unique_id> const&,
+			     std::vector<bl::unique_id> const&
+		     >(),
+			py::keep_alive<1, 2>())
 		.def("select",
 			[](bl::selection const& v,
 				std::function<bool(bl::block const&)> pred) {

@@ -336,21 +336,17 @@ logic_sel = sel.select(
 logic_sel.basic_pack()
 ```
 
-> [!CAUTION]
+> [!NOTE]
 >
-> `bl.selection`s are non-owning and therefore you should watch out for
-> dangling selections that reference non-existent emplacements:
+> Unlike in C++, Python `bl.selection`s keep their emplacement alive. This means
+> that the following code will not cause any nasal demons:
 >
 > ```python
 > e = bl.emplacement()
 > s = bl.selection(e)
-> e = bl.emplacement()
-> # `s` is now dangling
-> # doing `del e` would also cause the selection to dangle
+> del e
+> s.e.place(bl.block())
 > ```
->
-> If you use a dangling selection, your hard drive may get formatted, your
-> computer may explode, or demons may fly out of your nose.
 
 Here's the "Hello, world!" of bl, but in Python:
 
