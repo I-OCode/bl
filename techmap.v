@@ -71,99 +71,6 @@
   input [7:0] in, input clk, input set, input load, input rst, output [7:0] out
 ); endmodule
 
-// Helper module for doing addition.
-module $__add_ #(
-  parameter SIGNED = 0, parameter A_WIDTH = 0, parameter B_WIDTH = 0,
-  parameter Q_WIDTH = 0
-)(
-  input [A_WIDTH-1:0] a, input [B_WIDTH-1:0] b, input cin,
-  output [Q_WIDTH-1:0] q, output cout
-);
-  localparam W = A_WIDTH < B_WIDTH ? B_WIDTH : A_WIDTH;
-  localparam N = (W + 15) / 16;
-  localparam WP = N * 16;
-  localparam PADW = WP - W;
-
-  wire [WP-1:0] ap = SIGNED ? $signed(a) : a;
-  wire [WP-1:0] bp = SIGNED ? $signed(b) : b;
-  wire [WP-1:0] qp;
-  wire [N:0] carries;
-  assign carries[0] = cin;
-  assign cout = carries[N];
-
-  genvar i;
-  generate
-    for (i = 0; i < N; i = i + 1) begin
-      wire [15:0] a_chunk = ap[i*16 +: 16];
-      wire [15:0] b_chunk = bp[i*16 +: 16];
-      wire [15:0] q_chunk;
-
-      if (PADW >= 15) begin
-        BL_eFull_Adder u(
-          .a(a_chunk), .b(b_chunk), .cin(carries[i]), .q(q_chunk),
-          .cout(carries[i+1])
-        );
-
-        assign q_chunk[15:1] = 0;
-      end else if (PADW >= 8) begin
-        BL_e8_Bit_Adder u(
-          .a(a_chunk), .b(b_chunk), .cin(carries[i]), .q(q_chunk),
-          .cout(carries[i+1])
-        );
-
-        assign q_chunk[15:8] = 0;
-      end else begin
-        BL_e16_Bit_Adder u(
-          .a(a_chunk), .b(b_chunk), .cin(carries[i]), .q(q_chunk),
-          .cout(carries[i+1])
-        );
-      end
-
-      assign qp[i*16 +: 16] = q_chunk;
-    end
-  endgenerate
-
-  assign q = qp;
-endmodule
-
-// Helper module for doing division.
-module $__div_ #(
-  parameter A_SIGNED = 0, parameter B_SIGNED = 0, parameter A_WIDTH = 0,
-  parameter B_WIDTH = 0, parameter WIDTH = 0
-)(
-  input [A_WIDTH-1:0] a, input [B_WIDTH-1:0] b, output [WIDTH-1:0] q,
-  output [WIDTH-1:0] r
-);
-  wire [1023:0] _TECHMAP_DO_ = "CONSTMAP; opt -full";
-
-  localparam S = A_SIGNED && B_SIGNED;
-  wire [15:0] ap = S ? $signed(a) : a;
-  wire [15:0] bp = S ? $signed(b) : b;
-  wire [15:0] qp;
-  wire [15:0] rp;
-
-  generate
-    if (S) begin
-      wire [15:0] abs_q;
-      wire [15:0] abs_r;
-      wire sgn = ap[15] ^ bp[15];
-
-      $__div_ #(.A_WIDTH(16), .B_WIDTH(16), .WIDTH(16)) u(
-        .a(ap[15] ? -ap : ap), .b(bp[15] ? -bp : bp), .q(abs_q), .r(abs_r)
-      );
-
-      assign qp = sgn ? -abs_q : abs_q;
-      assign rp = sgn ? -abs_r : abs_r;
-      assign q = $signed(qp);
-      assign r = $signed(rp);
-    end else begin
-      BL_e16_Bit_Divider u(.a(ap), .b(bp), .q(qp), .r(rp));
-      assign q = qp;
-      assign r = rp;
-    end
-  endgenerate
-endmodule
-
 // Sum a list of numbers.
 module $__reduce_add_ #(parameter W = 0, parameter H = 0)(
   input [W*H-1:0] a, output [W-1:0] q
@@ -204,24 +111,12 @@ module $__sreg_ #(parameter WIDTH = 0)(
   genvar i;
   generate
     for (i = 0; i < N; i = i + 1) begin
-      wire [7:0] in_chunk = inp[i*8 +: 8];
-      wire [7:0] out_chunk;
-
-      if (PADW >= 4) begin
-        BL_e4_Bit_Register u(
-          .in(in_chunk), .clk(clk), .set(set), .load(1), .rst(rst),
-          .out(out_chunk)
-        );
-
-        assign out_chunk[7:4] = 0;
-      end else begin
-        BL_e8_Bit_Register u(
-          .in(in_chunk), .clk(clk), .set(set), .load(1), .rst(rst),
-          .out(out_chunk)
-        );
-      end
-
-      assign outp[i*8 +: 8] = out_chunk;
+      (* techmap_chtype = PADW >= 4
+        ? "BL_e4_Bit_Register"
+        : "BL_e8_Bit_Register" *) _TECHMAP_PLACEHOLDER_ u(
+        .in(inp[i*8 +: 8]), .clk(clk), .set(set), .load(1), .rst(rst),
+        .out(outp[i*8 +: 8])
+      );
     end
   endgenerate
 
@@ -241,22 +136,12 @@ module $__areg_ #(parameter WIDTH = 0)(
   genvar i;
   generate
     for (i = 0; i < N; i = i + 1) begin
-      wire [15:0] in_chunk = inp[i*16 +: 16];
-      wire [15:0] out_chunk;
-
-      if (PADW >= 8) begin
-        BL_eEEPROM u(
-          .addr(0), .in(in_chunk), .set(set), .rst(rst), .out(out_chunk)
-        );
-
-        assign out_chunk[15:8] = 0;
-      end else begin
-        BL_e16_Bit_EEPROM u(
-          .addr(0), .in(in_chunk), .set(set), .rst(rst), .out(out_chunk)
-        );
-      end
-
-      assign outp[i*16 +: 16] = out_chunk;
+      (* techmap_chtype = PADW >= 8
+        ? "BL_eEEPROM"
+        : "BL_e16_Bit_EEPROM" *) _TECHMAP_PLACEHOLDER_ u(
+        .addr(0), .in(inp[i*16 +: 16]), .set(set), .rst(rst),
+        .out(outp[i*16 +: 16])
+      );
     end
   endgenerate
 
@@ -307,12 +192,12 @@ module $__bit_ #(
       wire q;
 
       case (_TECHMAP_CELLTYPE_)
-        "$and": BL_eAND_Gate u(.a(a), .b(b), .q(q));
-        "$nand": BL_eNAND_Gate u(.a(a), .b(b), .q(q));
-        "$nor": BL_eNOR_Gate u(.a(a), .b(b), .q(q));
-        "$or": BL_eOR_Gate u(.a(a), .b(b), .q(q));
-        "$xnor": BL_eXNOR_Gate u(.a(a), .b(b), .q(q));
-        "$xor": BL_eXOR_Gate u(.a(a), .b(b), .q(q));
+      "$and": BL_eAND_Gate u(.a(a), .b(b), .q(q));
+      "$nand": BL_eNAND_Gate u(.a(a), .b(b), .q(q));
+      "$nor": BL_eNOR_Gate u(.a(a), .b(b), .q(q));
+      "$or": BL_eOR_Gate u(.a(a), .b(b), .q(q));
+      "$xnor": BL_eXNOR_Gate u(.a(a), .b(b), .q(q));
+      "$xor": BL_eXOR_Gate u(.a(a), .b(b), .q(q));
       endcase
 
       assign Yp[i] = q;
@@ -341,7 +226,6 @@ module \$not #(
 
       if (PADW >= 7) begin
         BL_eNOT_Gate u(.a(a), .q(q));
-        assign q[7:1] = 0;
       end else begin
         BL_e8_Bit_Buffer u(.a(a), .en(1), .inv(1), .q(q));
       end
@@ -380,47 +264,47 @@ module $__reduce_ #(
         wire q;
 
         case (_TECHMAP_CELLTYPE_)
-          "$reduce_and":
-            if (PADW >= 6) begin
-              BL_eAND_Gate u(.a(a[0]), .b(a[1]), .q(q));
-            end else begin
-              BL_e8_Bit_AND_Gate u(.a(a), .q(q));
-            end
-          "$reduce_or":
-            if (PADW >= 6) begin
-              BL_eOR_Gate u(.a(a[0]), .b(a[1]), .q(q));
-            end else begin
-              BL_e8_Bit_OR_Gate u(.a(a), .q(q));
-            end
-          "$reduce_xnor":
-            if (PADW >= 6) begin
-              BL_eXNOR_Gate u(.a(a[0]), .b(a[1]), .q(q));
-            end else begin
-              BL_e8_Bit_XNOR_Gate u(.a(a), .q(q));
-            end
-          "$reduce_xor":
-            if (PADW >= 6) begin
-              BL_eXOR_Gate u(.a(a[0]), .b(a[1]), .q(q));
-            end else begin
-              BL_e8_Bit_XOR_Gate u(.a(a), .q(q));
-            end
-          "$logic_not":
-            if (PADW >= 6) begin
-              BL_eNOR_Gate u(.a(a[0]), .b(a[1]), .q(q));
-            end else begin
-              BL_e8_Bit_NOR_Gate u(.a(a), .q(q));
-            end
+        "$reduce_and":
+          if (PADW >= 6) begin
+            BL_eAND_Gate u(.a(a[0]), .b(a[1]), .q(q));
+          end else begin
+            BL_e8_Bit_AND_Gate u(.a(a), .q(q));
+          end
+        "$reduce_or":
+          if (PADW >= 6) begin
+            BL_eOR_Gate u(.a(a[0]), .b(a[1]), .q(q));
+          end else begin
+            BL_e8_Bit_OR_Gate u(.a(a), .q(q));
+          end
+        "$reduce_xnor":
+          if (PADW >= 6) begin
+            BL_eXNOR_Gate u(.a(a[0]), .b(a[1]), .q(q));
+          end else begin
+            BL_e8_Bit_XNOR_Gate u(.a(a), .q(q));
+          end
+        "$reduce_xor":
+          if (PADW >= 6) begin
+            BL_eXOR_Gate u(.a(a[0]), .b(a[1]), .q(q));
+          end else begin
+            BL_e8_Bit_XOR_Gate u(.a(a), .q(q));
+          end
+        "$logic_not":
+          if (PADW >= 6) begin
+            BL_eNOR_Gate u(.a(a[0]), .b(a[1]), .q(q));
+          end else begin
+            BL_e8_Bit_NOR_Gate u(.a(a), .q(q));
+          end
         endcase
 
         assign reduced[i] = q;
       end
 
       case (_TECHMAP_CELLTYPE_)
-        "$reduce_and": assign Y = &reduced;
-        "$reduce_or": assign Y = |reduced;
-        "$reduce_xnor": assign Y = ~^reduced;
-        "$reduce_xor": assign Y = ^reduced;
-        "$logic_not": assign Y = !reduced;
+      "$reduce_and": assign Y = &reduced;
+      "$reduce_or": assign Y = |reduced;
+      "$reduce_xnor": assign Y = ~^reduced;
+      "$reduce_xor": assign Y = ^reduced;
+      "$logic_not": assign Y = !reduced;
       endcase
     end
   endgenerate
@@ -442,44 +326,56 @@ module \$neg #(
   assign Y = ~(A_SIGNED ? $signed(A) : A) + 1;
 endmodule
 
-module \$add #(
-  parameter A_SIGNED = 0, parameter B_SIGNED = 0, parameter A_WIDTH = 0,
-  parameter B_WIDTH = 0, parameter Y_WIDTH = 0
-)(input [A_WIDTH-1:0] A, input [B_WIDTH-1:0] B, output [Y_WIDTH-1:0] Y);
-  localparam S = A_SIGNED && B_SIGNED;
-  localparam W = A_WIDTH < B_WIDTH ? B_WIDTH : A_WIDTH;
-  wire [W:0] q;
-
-  $__add_ #(
-    .SIGNED(S),
-    .A_WIDTH(A_WIDTH),
-    .B_WIDTH(B_WIDTH),
-    .Q_WIDTH(Y_WIDTH)
-  ) u(.a(A), .b(B), .cin(0), .q(q), .cout(q[W]));
-
-  assign Y = S ? $signed(q) : q;
-endmodule
-
-module \$sub #(
+(* techmap_celltype = "$add $sub" *)
+module $__addsub_ #(
   parameter A_SIGNED = 0, parameter B_SIGNED = 0, parameter A_WIDTH = 0,
   parameter B_WIDTH = 0, parameter Y_WIDTH = 0
 )(input [A_WIDTH-1:0] A, input [B_WIDTH-1:0] B, output [Y_WIDTH-1:0] Y);
   wire [1023:0] _TECHMAP_DO_ = "CONSTMAP; opt -full";
+  parameter _TECHMAP_CELLTYPE_ = "";
 
   localparam S = A_SIGNED && B_SIGNED;
+  localparam SUB = _TECHMAP_CELLTYPE_ == "$sub";
   localparam W = A_WIDTH < B_WIDTH ? B_WIDTH : A_WIDTH;
-  wire [W:0] q;
-  wire cout;
+  localparam N = (W + 15) / 16;
+  localparam WP = N * 16;
+  localparam PADW = WP - W;
+  localparam COUT_POS = WP - (PADW >= 15 ? 15 : (PADW >= 8 ? 8 : 0));
 
-  $__add_ #(
-    .SIGNED(S),
-    .A_WIDTH(A_WIDTH),
-    .B_WIDTH(B_WIDTH),
-    .Q_WIDTH(Y_WIDTH)
-  ) u(.a(A), .b(~B), .cin(1), .q(q), .cout(cout));
+  wire [WP-1:0] Ap = S ? $signed(A) : A;
+  wire [B_WIDTH-1:0] B2 = SUB ? ~B : B;
+  wire [WP-1:0] Bp = S ? $signed(B2) : B2;
+  wire [WP:0] sum;
+  wire [WP:0] q;
+  wire [WP:0] Yp;
+  wire [N:0] carries;
+  assign carries[0] = SUB;
+  assign q[COUT_POS] = carries[N];
 
-  assign q[W] = ~cout;
-  assign Y = S ? $signed(q) : q;
+  genvar i;
+  generate
+    for (i = 0; i < N; i = i + 1) begin
+      (* techmap_chtype = PADW >= 15
+        ? "BL_eFull_Adder"
+        : (PADW >= 8
+          ? "BL_e8_Bit_Adder"
+          : "BL_e16_Bit_Adder") *) _TECHMAP_PLACEHOLDER_ u(
+        .a(Ap[i*16 +: 16]), .b(Bp[i*16 +: 16]), .cin(carries[i]),
+        .q(sum[i*16 +: 16]), .cout(carries[i+1])
+      );
+    end
+
+    if (SUB) begin
+      assign q[COUT_POS-1:0] = sum;
+      assign Yp[W] = ~q[W];
+      assign Yp[W-1:0] = q;
+      assign Y = $signed(Yp);
+    end else begin
+      assign q[COUT_POS-1:0] = sum;
+      assign Yp = q;
+      assign Y = S ? $signed(Yp) : Yp;
+    end
+  endgenerate
 endmodule
 
 module \$mul #(
@@ -513,15 +409,13 @@ module \$mul #(
     end
 
     if (W <= 16) begin
-      if (PADW >= 14) begin
-        BL_e2_Bit_Multiplier u(.a(abs_Ap), .b(abs_Bp), .q(abs_Yp));
-        assign abs_Yp[31:4] = 0;
-      end else if (PADW >= 8) begin
-        BL_e8_Bit_Multiplier u(.a(abs_Ap), .b(abs_Bp), .q(abs_Yp));
-        assign abs_Yp[31:16] = 0;
-      end else begin
-        BL_e16_Bit_Multiplier u(.a(abs_Ap), .b(abs_Bp), .q(abs_Yp));
-      end
+      (* techmap_chtype = PADW >= 14
+        ? "BL_e2_Bit_Multiplier"
+        : (PADW >= 8
+          ? "BL_e8_Bit_Multiplier"
+          : "BL_e16_Bit_Multiplier") *) _TECHMAP_PLACEHOLDER_ u(
+        .a(abs_Ap), .b(abs_Bp), .q(abs_Yp)
+      );
     end else begin
       wire [N*N*WP*2-1:0] partials;
       for (i = 0; i < N; i = i + 1) begin
@@ -545,38 +439,67 @@ module \$mul #(
   endgenerate
 endmodule
 
-module \$div #(
+(* techmap_celltype = "$div $mod" *)
+module $__divmod_ #(
   parameter A_SIGNED = 0, parameter B_SIGNED = 0, parameter A_WIDTH = 0,
   parameter B_WIDTH = 0, parameter Y_WIDTH = 0
 )(input [A_WIDTH-1:0] A, input [B_WIDTH-1:0] B, output [Y_WIDTH-1:0] Y);
+  wire [1023:0] _TECHMAP_DO_ = "CONSTMAP; opt -full";
+  parameter _TECHMAP_CELLTYPE_ = "";
+
   generate
     if (A_WIDTH > 16 || B_WIDTH > 16) begin
-      $warning("division operations wider than 16 bits are not supported");
+      case (_TECHMAP_CELLTYPE_)
+      "$div":
+        $warning("division operations wider than 16 bits are not supported");
+      "$mod":
+        $warning("modulo operations wider than 16 bits are not supported");
+      endcase
       wire _TECHMAP_FAIL_ = 1;
     end
   endgenerate
 
-  $__div_ #(
-    .A_SIGNED(A_SIGNED), .B_SIGNED(B_SIGNED), .A_WIDTH(A_WIDTH),
-    .B_WIDTH(B_WIDTH), .WIDTH(Y_WIDTH)
-  ) u(.a(A), .b(B), .q(Y));
-endmodule
+  localparam S = A_SIGNED && B_SIGNED;
+  localparam W = A_WIDTH < B_WIDTH ? B_WIDTH : A_WIDTH;
+  localparam PADW = 16 - W;
 
-module \$mod #(
-  parameter A_SIGNED = 0, parameter B_SIGNED = 0, parameter A_WIDTH = 0,
-  parameter B_WIDTH = 0, parameter Y_WIDTH = 0
-)(input [A_WIDTH-1:0] A, input [B_WIDTH-1:0] B, output [Y_WIDTH-1:0] Y);
+  wire [15:0] Ap = S ? $signed(A) : A;
+  wire [15:0] Bp = S ? $signed(B) : B;
+  wire [15:0] abs_a;
+  wire [15:0] abs_b;
+  wire [15:0] abs_q;
+  wire [15:0] abs_r;
+  wire [15:0] q;
+  wire [15:0] r;
+  wire [15:0] Yp;
+
   generate
-    if (A_WIDTH > 16 || B_WIDTH > 16) begin
-      $warning("modulo operations wider than 16 bits are not supported");
-      wire _TECHMAP_FAIL_ = 1;
+    if (S) begin
+      wire s = Ap[15] ^ Bp[15];
+      assign abs_a = s ? -Ap : Ap;
+      assign abs_b = s ? -Bp : Bp;
+      assign q = s ? -abs_q : abs_q;
+      assign r = s ? -abs_r : abs_r;
+    end else begin
+      assign abs_a = Ap;
+      assign abs_b = Bp;
+      assign q = abs_q;
+      assign r = abs_r;
     end
+
+    (* techmap_chtype = PADW >= 8
+      ? "BL_e8_Bit_Divider"
+      : "BL_e16_Bit_Divider" *) _TECHMAP_PLACEHOLDER_ u(
+      .a(abs_a), .b(abs_b), .q(abs_q), .r(abs_r)
+    );
+
+    case (_TECHMAP_CELLTYPE_)
+    "$div": assign Yp = q;
+    "$mod": assign Yp = r;
+    endcase
   endgenerate
 
-  $__div_ #(
-    .A_SIGNED(A_SIGNED), .B_SIGNED(B_SIGNED), .A_WIDTH(A_WIDTH),
-    .B_WIDTH(B_WIDTH), .WIDTH(Y_WIDTH)
-  ) u(.a(A), .b(B), .r(Y));
+  assign Y = S ? $signed(Yp) : Yp;
 endmodule
 
 module \$pow #(

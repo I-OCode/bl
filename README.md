@@ -14,9 +14,9 @@ sophisticated features and also clean up the code a bit more.
 
 See `DOCS.md` for information on how the savestring format works.
 
-~~bl is versioned in accordance with
-[Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).~~ Currently,
-bl is versioned in accordance with [ZeroVer 0.0.1](https://0ver.org/).
+From version 0.10.0 onwards, ~~bl is versioned in accordance with
+[Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html)~~ bl is
+versioned in accordance with [ZeroVer 0.0.1](https://0ver.org/).
 
 ## What is Build Logic?
 

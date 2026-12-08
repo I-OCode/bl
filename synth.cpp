@@ -163,6 +163,7 @@ static std::unordered_map<std::string, cell_mapping> cellmap{
 {"BL_e2_Bit_Multiplier", {bl::block_name::e2_Bit_Multiplier, {{"a", "21"}, {"b", "43"}, {"q", "5678"}}}},
 {"BL_e8_Bit_Multiplier", {bl::block_name::e8_Bit_Multiplier, {{"a", "9abcdefg"}, {"b", "12345678"}, {"q", "hijklmnopqrstuvw"}}}},
 {"BL_e16_Bit_Multiplier", {bl::block_name::e16_Bit_Multiplier, {{"a", "hijklmnopqrstuvw"}, {"b", "123456789abcdefg"}, {"q", "xyzABCDEFGHIJKLMOPQRSTUVWXYZ!@$&"}}}},
+{"BL_e8_Bit_Divider", {bl::block_name::e8_Bit_Divider, {{"a", "9abcdefg"}, {"b", "12345678"}, {"q", "hijklmno"}, {"r", "pqrstuvw"}}}},
 {"BL_e16_Bit_Divider", {bl::block_name::e16_Bit_Divider, {{"a", "hijklmnopqrstuvw"}, {"b", "123456789abcdefg"}, {"q", "xyzABCDEFGHIJKLM"}, {"r", "NOPQRSTUVWXYZ!$@"}}}},
 {"BL_eEEPROM", {bl::block_name::eEEPROM, {{"addr", "89abcd5e"}, {"in", "f4321gih"}, {"set", "6"}, {"rst", "7"}, {"out", "nqpomjkl"}}}},
 {"BL_e16_Bit_EEPROM", {bl::block_name::e16_Bit_EEPROM, {{"addr", "456789abcdefghij"}, {"in", "klmnopqrstuvwxyz"}, {"set", "2"}, {"rst", "3"}, {"out", "ABCDEFGHIJKLMNOP"}}}},

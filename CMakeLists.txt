@@ -94,7 +94,7 @@ if(BL_PYTHON_BINDINGS)
 
   FetchContent_MakeAvailable(pybind11)
 
-  pybind11_add_module(pybl py.cpp)
+  pybind11_add_module(pybl THIN_LTO PRECOMPILE py.cpp)
   target_compile_features(pybl PRIVATE cxx_std_20)
   set_target_properties(bl PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
