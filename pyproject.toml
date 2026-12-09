@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "python-bl"
-version = "0.10.0"
+version = "0.10.1"
 description = "Python bindings for the bl C++ library."
 readme = "README.md"
 requires-python = ">=3.9"

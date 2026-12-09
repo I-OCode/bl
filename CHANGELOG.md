@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+Small fixes to make the code compile on MSVC (again).
+
 ## 0.10.0
 
 - Removed the following things:

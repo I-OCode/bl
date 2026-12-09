@@ -11,7 +11,7 @@ void bl::emplacement::synth(
 }
 #else
 	#ifdef _WIN32
-		#include <array>
+        #define NOMINMAX
 		#include <windows.h>
 	#else
 		#include <unistd.h>

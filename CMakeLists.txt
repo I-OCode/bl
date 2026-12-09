@@ -42,22 +42,29 @@ if(BL_FORMATTER_SPECIALIZATIONS)
 endif()
 
 if(BL_SYNTH)
-  file(READ techmap.v BL_TECHMAP)
-  file(READ memmap.lib BL_MEMMAP)
-  file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/techmap.v.out "R\"(${BL_TECHMAP})\"")
-  file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/memmap.lib.out "R\"(${BL_MEMMAP})\"")
+  foreach(FILE techmap.v memmap.lib)
+    set(BL_FILE_STR "")
+    file(READ ${FILE} BL_CONTENTS)
+    string(LENGTH "${BL_CONTENTS}" BL_LEN)
 
-  target_sources(
-    bl
-    PRIVATE FILE_SET
-            private_headers
-            TYPE
-            HEADERS
-            BASE_DIRS
-            ${CMAKE_CURRENT_BINARY_DIR}
-            FILES
-            ${CMAKE_CURRENT_BINARY_DIR}/techmap.v.out
-            ${CMAKE_CURRENT_BINARY_DIR}/memmap.lib.out)
+    foreach(I RANGE 0 ${BL_LEN} 16384)
+      string(SUBSTRING "${BL_CONTENTS}" ${I} 16384 BL_S)
+      string(APPEND BL_FILE_STR "R\"(${BL_S})\" ")
+    endforeach()
+
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/${FILE}.out "${BL_FILE_STR}")
+
+    target_sources(
+      bl
+      PRIVATE FILE_SET
+              private_headers
+              TYPE
+              HEADERS
+              BASE_DIRS
+              ${CMAKE_CURRENT_BINARY_DIR}
+              FILES
+              ${CMAKE_CURRENT_BINARY_DIR}/${FILE}.out)
+  endforeach()
 
   FetchContent_Declare(
     tiny-process-library
