@@ -78,6 +78,8 @@ You can set these CMake options (make sure to set them before
 In the code snippets, C++ code is on the left and the corresponding Python code
 is on the right.
 
+See [bldemos](https://github.com/I-OCode/bldemos) for Python demos and examples.
+
 ### Basics
 
 This is basically the "Hello, world!" of bl:
