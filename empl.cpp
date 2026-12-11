@@ -429,11 +429,6 @@ std::string bl::emplacement::save() const {
 bl::selection::selection(bl::emplacement& e_): e{e_} {
 	this->blks.reserve(this->e.blks.size());
 	for (auto const& [id, blk]: this->e.blks) { this->blks.push_back(id); }
-
-	this->wires.reserve(this->e.wires.size());
-	for (auto const& [id, wires]: this->e.wires) {
-		this->wires.push_back(id);
-	}
 }
 
 static bool in_region(bl::vec3 p, bl::vec3 a, bl::vec3 b) noexcept {
@@ -443,8 +438,7 @@ static bool in_region(bl::vec3 p, bl::vec3 a, bl::vec3 b) noexcept {
 }
 
 bl::selection bl::selection::basic_region(vec3 a, vec3 b) const {
-	selection s{this->e, {}, {}};
-	s.wires = this->wires;
+	selection s{this->e, {}};
 
 	for (auto const& id: this->blks) {
 		auto it{this->e.blks.find(id)};
@@ -506,8 +500,7 @@ static bl::vec3 get_block_corner(bl::block const& blk) {
 }
 
 bl::selection bl::selection::inclusive_region(vec3 a, vec3 b) const {
-	selection s{this->e, {}, {}};
-	s.wires = this->wires;
+	selection s{this->e, {}};
 
 	for (auto const& id: this->blks) {
 		auto it{this->e.blks.find(id)};
@@ -523,8 +516,7 @@ bl::selection bl::selection::inclusive_region(vec3 a, vec3 b) const {
 }
 
 bl::selection bl::selection::exclusive_region(vec3 a, vec3 b) const {
-	selection s{this->e, {}, {}};
-	s.wires = this->wires;
+	selection s{this->e, {}};
 
 	for (auto const& id: this->blks) {
 		auto it{this->e.blks.find(id)};
@@ -585,7 +577,7 @@ std::pair<bl::vec3, bl::vec3> bl::selection::bounds() const noexcept {
 	return {a, b};
 }
 
-void bl::selection::move(offset3 o) noexcept {
+void bl::selection::move(offset3 o) const noexcept {
 	for (auto const& id: this->blks) {
 		auto it{this->e.blks.find(id)};
 		if (it == this->e.blks.cend()) { continue; }
@@ -645,7 +637,7 @@ static void rot(
 	std::tie(x, y) = n;
 }
 
-void bl::selection::rotate(offset3 o, vec3 a, vec3 b) {
+void bl::selection::rotate(offset3 o, vec3 a, vec3 b) const {
 	auto [reg_p, reg_o]{simplify_region(a, b)};
 	if (reg_o.x != reg_o.y || reg_o.y != reg_o.z) {
 		throw std::invalid_argument("region must be a cube");
@@ -663,7 +655,7 @@ void bl::selection::rotate(offset3 o, vec3 a, vec3 b) {
 	}
 }
 
-bool bl::selection::basic_pack(vec3 a, vec3 b) {
+bool bl::selection::basic_pack(vec3 a, vec3 b) const {
 	bool everything_fit{true};
 	auto [p, o]{simplify_region(a, b)};
 	auto reg_s{offset3(o.x + 1, o.y + 1, o.z + 1)};

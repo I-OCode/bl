@@ -993,13 +993,10 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			[](bl::selection& v, bl::emplacement& e) { v.e = e; }
 		)
 		.def_readwrite("blks", &bl::selection::blks)
-		.def_readwrite("wires", &bl::selection::wires)
 		.def(py::init<bl::selection const&>())
 		.def(py::init<bl::emplacement&>(), py::keep_alive<1, 2>())
 		.def(py::init<
-			     bl::emplacement&,
-			     std::vector<bl::unique_id> const&,
-			     std::vector<bl::unique_id> const&
+			     bl::emplacement&, std::vector<bl::unique_id> const&
 		     >(),
 			py::keep_alive<1, 2>())
 		.def("select",
@@ -1019,6 +1016,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def("exclusive_region", &bl::selection::exclusive_region)
 		.def("center", &bl::selection::center)
 		.def("bounds", &bl::selection::bounds)
+		.def("clear", &bl::selection::clear)
 		.def("move", &bl::selection::move)
 		.def("rotate", &bl::selection::rotate, "o"_a,
 			"a"_a = bl::vec3(), "b"_a = bl::vec3(255),
@@ -1028,8 +1026,8 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			py::pos_only())
 		.def("__repr__", [](bl::selection const& v) {
 			return std::format(
-				"selection(e={}, blks={}, wires={})", repr(v.e),
-				repr(v.blks), repr(v.wires)
+				"selection(e={}, blks={})", repr(v.e),
+				repr(v.blks)
 			);
 		});
 

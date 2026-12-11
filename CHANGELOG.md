@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Removed `bl::selection::wires`.
+- Added the following things:
+  - `bl::selection::clear()`
+
 ## 0.10.1
 
 Small fixes to make the code compile on MSVC (again).

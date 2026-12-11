@@ -1161,10 +1161,9 @@ namespace bl {
 	public:
 		emplacement& e;
 		std::vector<unique_id> blks{};
-		std::vector<unique_id> wires{};
 
 		/// \brief
-		///  Construct from an emplacement. All blocks and wires in the
+		///  Construct from an emplacement. All blocks in the
 		///  emplacement are added to the selection.
 		/// \param[in] e_ An emplacement.
 		selection(emplacement& e_);
@@ -1172,21 +1171,17 @@ namespace bl {
 		/// \brief Construct from an emplacement.
 		/// \param[in] e_ An emplacement.
 		/// \param[in] blks_ A list of IDs of blocks.
-		/// \param[in] wires_ A list of IDs of wires.
-		selection(
-			emplacement& e_, std::vector<unique_id> const& blks_,
-			std::vector<unique_id> const& wires_
-		): e{e_}, blks{blks_}, wires{wires_} {}
+		selection(emplacement& e_, std::vector<unique_id> const& blks_):
+			e{e_}, blks{blks_} {}
 
 		/// \brief
 		///  Make a new selection of the blocks that satisfy a predicate
-		///  and all wires in the selection.
+		///  in the selection.
 		/// \param[in] pred A predicate accepting a `bl::block`.
 		/// \returns A selection.
 		selection
 		select(std::predicate<block const&> auto&& pred) const {
-			selection s{this->e, {}, {}};
-			s.wires = this->wires;
+			selection s{this->e, {}};
 
 			for (auto const& id: this->blks) {
 				auto it{this->e.blks.find(id)};
@@ -1208,9 +1203,9 @@ namespace bl {
 		}
 
 		/// \brief
-		///  Make a new selection of the blocks in a region and all
-		///  wires in the selection. This function only considers block
-		///  positions and not block sizes.
+		///  Make a new selection of the blocks in a region. This
+		///  function only considers block positions and not block
+		///  sizes.
 		/// \param[in] a A corner of the region.
 		/// \param[in] b An oppposite of the region.
 		/// \returns A selection.
@@ -1267,11 +1262,16 @@ namespace bl {
 		///  of the bounding box.
 		std::pair<vec3, vec3> bounds() const noexcept;
 
+		/// \brief Remove all blocks in the selection.
+		void clear() const noexcept {
+			for (auto const& id: this->blks) { this->e.remove(id); }
+		}
+
 		/// \brief
 		///  Move the blocks in the selection. Blocks moved outside the
 		///  world's bounds are removed.
 		/// \param[in] o An offset.
-		void move(offset3 o) noexcept;
+		void move(offset3 o) const noexcept;
 
 		/// \brief
 		///  Rotate blocks about the center of a region. The region must
@@ -1279,7 +1279,7 @@ namespace bl {
 		/// \param[in] o A rotation offset.
 		/// \param[in] a A corner of the region.
 		/// \param[in] b Another corner of the region.
-		void rotate(offset3 o, vec3 a = {}, vec3 b = {255});
+		void rotate(offset3 o, vec3 a = {}, vec3 b = {255}) const;
 
 		/// \brief
 		///  Pack all blocks into a region. Blocks that didn't fit in
@@ -1287,7 +1287,7 @@ namespace bl {
 		/// \param[in] a A corner of the region.
 		/// \param[in] b An opposite corner of the region.
 		/// \returns `true` if all blocks fit, `false` otherwise.
-		bool basic_pack(vec3 a = {}, vec3 b = {255});
+		bool basic_pack(vec3 a = {}, vec3 b = {255}) const;
 	};
 
 	/// \brief Helper function to retrieve the traits of a block name.
