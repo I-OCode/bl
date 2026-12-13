@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <bitset>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -1152,6 +1154,19 @@ namespace bl {
 			std::function<void(std::string_view)> read_stderr
 			= nullptr,
 			bool fsm = true, bool share = true);
+
+		/// \brief
+		///  Voxelize a triangle into blocks. This function doesn't
+		///  actually place any blocks; that task is delegated to an
+		///  user-provided function.
+		/// \param[in] a A vertex.
+		/// \param[in] b A vertex.
+		/// \param[in] c A vertex.
+		/// \param[in] fn A function accepting a `bl::vec3`.
+		void voxelize(
+			double3 a, double3 b, double3 c,
+			std::invocable<vec3> auto&& fn
+		);
 	};
 
 	/// \brief
@@ -1423,6 +1438,107 @@ namespace bl {
 	/// \param[in] o A rotation offset.
 	/// \returns A position.
 	offset3 rotate(offset3 p, offset3 o) noexcept;
+}
+
+void bl::emplacement::voxelize(
+	double3 a, double3 b, double3 c, std::invocable<vec3> auto&& fn
+) {
+	constexpr auto inf{std::numeric_limits<double>::infinity()};
+
+	auto dot([](double3 l, double3 r) {
+		return l.x * r.x + l.y * r.y + l.z * r.z;
+	});
+
+	auto cross{[](double3 l, double3 r) {
+		return double3(
+			l.y * r.z - l.z * r.y, l.z * r.x - l.x * r.z,
+			l.x * r.y - l.y * r.x
+		);
+	}};
+
+	auto get_interval_tri([&](double3 axis) {
+		double min{+inf};
+		double max{-inf};
+
+		for (auto v: {a, b, c}) {
+			double value{dot(axis, v)};
+			min = std::min(min, value);
+			max = std::max(max, value);
+		}
+
+		return std::pair(min, max);
+	});
+
+	auto get_interval_vox([&](vec3 p, double3 axis) {
+		auto i{double3(p.x, p.y, p.z)};
+		auto a{double3(p.x + 1, p.y + 1, p.z + 1)};
+
+		double min{+inf};
+		double max{-inf};
+
+		for (auto v: {
+			     double3(i.x, a.y, a.z), double3(i.x, a.y, i.z),
+			     double3(i.x, i.y, a.z), double3(i.x, i.y, i.z),
+			     double3(a.x, a.y, a.z), double3(a.x, a.y, i.z),
+			     double3(a.x, i.y, a.z), double3(a.x, i.y, i.z)
+		     }) {
+			double proj{dot(axis, v)};
+			min = std::min(min, proj);
+			max = std::max(max, proj);
+		}
+
+		return std::pair(min, max);
+	});
+
+	auto overlap_on_axis([&](vec3 p, double3 axis) {
+		auto [a_min, a_max]{get_interval_vox(p, axis)};
+		auto [b_min, b_max]{get_interval_tri(axis)};
+		return b_min <= a_max && a_min <= b_max;
+	});
+
+	double3 f0{b.x - a.x, b.y - a.y, b.z - a.z};
+	double3 f1{c.x - b.x, c.y - b.y, c.z - b.z};
+	double3 f2{a.x - c.x, a.y - c.y, a.z - c.z};
+
+	double3 u0{1, 0, 0};
+	double3 u1{0, 1, 0};
+	double3 u2{0, 0, 1};
+
+	std::array axes{
+		u0, u1, u2, cross(f0, f1), cross(u0, f0), cross(u0, f1),
+		cross(u0, f2), cross(u1, f0), cross(u1, f1), cross(u1, f2),
+		cross(u2, f0), cross(u2, f1), cross(u2, f2)
+	};
+
+	// https://github.com/gszauer/GamePhysicsCookbook/blob/master/Code/Geometry3D.cpp#L1004
+	auto test([&](vec3 p) {
+		for (auto axis: axes) {
+			if (!overlap_on_axis(p, axis)) { return false; }
+		}
+
+		return true;
+	});
+
+	auto min{vec3(
+		std::floor(std::min({a.x, b.x, c.x})),
+		std::floor(std::min({a.y, b.y, c.y})),
+		std::floor(std::min({a.z, b.z, c.z}))
+	)};
+
+	auto max{vec3(
+		std::ceil(std::max({a.x, b.x, c.x})),
+		std::ceil(std::max({a.y, b.y, c.y})),
+		std::ceil(std::max({a.z, b.z, c.z}))
+	)};
+
+	for (std::uint8_t x{min.x}; x < max.x; ++x) {
+		for (std::uint8_t y{min.y}; y < max.y; ++y) {
+			for (std::uint8_t z{min.z}; z < max.z; ++z) {
+				vec3 p{x, y, z};
+				if (test(p)) { fn(p); }
+			}
+		}
+	}
 }
 
 #ifdef BL_FORMATTER_SPECIALIZATIONS

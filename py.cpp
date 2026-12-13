@@ -977,6 +977,12 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			"read_stderr"_a
 			= std::function<void(std::string_view)>(),
 			"fsm"_a = true, "share"_a = true, py::pos_only())
+		.def("voxelize",
+			[](bl::emplacement& v, bl::double3 a, bl::double3 b,
+				bl::double3 c,
+				std::function<void(bl::vec3)> fn) {
+				v.voxelize(a, b, c, fn);
+			})
 		.def("__repr__", [](bl::emplacement const& v) {
 			return std::format(
 				"emplacement(blks={}, wires={})", repr(v.blks),

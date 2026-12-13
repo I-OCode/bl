@@ -250,7 +250,6 @@ class selection {                                  class selection:
 public:                                                # public members
     bl::emplacement& e;                                e: bl.emplacement
     std::vector<bl::unique_id> blks;                   blks: list[bl.unique_id]
-    std::vector<bl::unique_id> wires;                  wires: list[bl.unique_id]
 };
 ```
 
@@ -320,6 +319,25 @@ manually specify the top module.
 > Division or modulo wider than 16 bits is not supported. Exponentiation with
 > non-constants is also not supported. Non-zero reset values for async-reset
 > DFFs are not supported.
+
+Another cool thing you can do is triangle voxelization. The following code
+snippet makes a triangle and prints the savestring:
+
+```cpp
+bl::double3 a{100, 0, 100};                 a = bl.double3(100, 0, 100)
+bl::double3 b{150, 5, 75};                  b = bl.double3(150, 5, 75)
+bl::double3 c{125, 10, 150};                c = bl.double3(125, 10, 150)
+
+bl::emplacement e{};                        e = bl.emplacement()
+e.voxelize(a, b, c, [&e](auto p) {          e.voxelize(a, b, c, lambda p:
+    e.place({                                   e.place(bl.block(
+        .name = bl::block_name::eBlock,             name = bl.block_name.eBlock,
+        .pos = p                                    pos = p
+    });                                         )
+});                                         )
+
+std::print("{}", e.save());                 print(e.save(), end="")
+```
 
 ### Macros (C++ only)
 
