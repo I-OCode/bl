@@ -309,42 +309,407 @@ namespace bl {
 		ePyramid   ///< Pyramid
 	};
 
-	/// \brief Basic 3D vector.
-	/// \tparam type An integral or floating-point type.
-	template<class type>
-		requires std::integral<type> || std::floating_point<type>
-	class basic3 {
+	/// \brief
+	///  Represents a 3D position in the Build Logic world or a R8G8B8
+	///  color. The Build Logic world is 256x256x256, by the way.
+	class vec3 {
 	public:
-		using value_type = type;
+		union {
+			std::uint8_t x{}; ///< X-axis.
+			std::uint8_t r;	  ///< Red.
+		};
 
-		type x{}; ///< X-axis.
-		type y{}; ///< Y-axis.
-		type z{}; ///< Z-axis.
+		union {
+			std::uint8_t y{}; ///< Y-axis.
+			std::uint8_t g;	  ///< Green.
+		};
 
-		basic3() noexcept = default;
+		union {
+			std::uint8_t z{}; ///< Z-axis.
+			std::uint8_t b;	  ///< Blue.
+		};
+
+		vec3() noexcept = default;
 
 		/// \brief Constructor.
 		/// \param[in] a First component.
 		/// \param[in] b Second component.
 		/// \param[in] c Third component.
-		basic3(type a, type b, type c) noexcept: x{a}, y{b}, z{c} {}
+		vec3(std::uint8_t a, std::uint8_t b, std::uint8_t c) noexcept:
+			x{a}, y{b}, z{c} {}
+
+		/// \brief Construct from a tuple.
+		/// \param[in] v A tuple.
+		vec3(std::tuple<
+			std::uint8_t, std::uint8_t, std::uint8_t
+		> const& v) noexcept {
+			std::tie(this->x, this->y, this->z) = v;
+		}
+
+		/// \brief Construct from an array.
+		/// \param[in] v An array.
+		vec3(std::array<std::uint8_t, 3> const& v) noexcept:
+			vec3(v[0], v[1], v[2]) {}
 
 		/// \brief
 		///  Shorthand constructor for filling the entire vector to a
 		///  single value.
 		/// \param[in] v The value.
-		basic3(type v) noexcept: basic3(v, v, v) {}
+		vec3(std::uint8_t v) noexcept: vec3(v, v, v) {}
 
-		bool operator==(basic3 const&) const noexcept = default;
+		/// \brief
+		///  Constructor to create the vector from an encoded
+		///  position/color.
+		/// \param[in] v The encoded value.
+		vec3(std::array<char, 4> v);
+
+		bool operator==(vec3 const& v) const noexcept {
+			return this->x == v.x
+				&& this->y == v.y
+				&& this->z == v.z;
+		}
+
+		/// \brief Encode the vector.
+		/// \returns The encoded vector.
+		std::array<char, 4> encode() const;
 	};
+}
 
+template<>
+struct std::hash<bl::vec3> {
+	std::size_t operator()(bl::vec3 const& v) const {
+		return v.z << 16 | v.y << 8 | v.x;
+	}
+};
+
+namespace bl {
+	/// \brief The rotation of a block, measured in right angles.
+	class rotation {
+	public:
+		std::uint_least8_t x{}; ///< X-axis. Each unit is worth 90
+					///< degrees.
+		std::uint_least8_t y{}; ///< Y-axis. Each unit is worth 90
+					///< degrees.
+		std::uint_least8_t z{}; ///< Z-axis. Each unit is worth 90
+					///< degrees.
+
+		rotation() noexcept = default;
+
+		/// \brief Constructor.
+		/// \param[in] a First component.
+		/// \param[in] b Second component.
+		/// \param[in] c Third component.
+		rotation(
+			std::uint_least8_t a, std::uint_least8_t b,
+			std::uint_least8_t c
+		) noexcept: x{a}, y{b}, z{c} {}
+
+		/// \brief Construct from a tuple.
+		/// \param[in] v A tuple.
+		rotation(
+			std::
+				tuple<std::uint_least8_t, std::uint_least8_t,
+					std::uint_least8_t> const& v
+		) noexcept {
+			std::tie(this->x, this->y, this->z) = v;
+		}
+
+		/// \brief Construct from an array.
+		/// \param[in] v An array.
+		rotation(std::array<std::uint_least8_t, 3> const& v) noexcept:
+			rotation(v[0], v[1], v[2]) {}
+
+		/// \brief
+		///  Shorthand constructor for filling the entire vector to a
+		///  single value.
+		/// \param[in] v The value.
+		rotation(std::uint_least8_t v) noexcept: rotation(v, v, v) {}
+
+		/// \brief Construct the rotation from an encoded rotation.
+		/// \param[in] v The encoded value to decode.
+		rotation(char v);
+
+		bool operator==(rotation const&) const noexcept = default;
+
+		/// \brief Encode the rotation.
+		/// \returns The encoded rotation.
+		char encode() const;
+	};
+}
+
+template<>
+struct std::hash<bl::rotation> {
+	std::size_t operator()(bl::rotation const& v) const {
+		return v.z << 4 | v.y << 2 | v.x;
+	}
+};
+
+namespace bl {
 	/// \brief Basic 3D vector with `double` components.
-	using double3 = basic3<double>;
+	class double3 {
+	public:
+		union {
+			double x{}; ///< X-axis.
+			double r;   ///< Red.
+		};
+
+		union {
+			double y{}; ///< Y-axis.
+			double g;   ///< Green.
+		};
+
+		union {
+			double z{}; ///< Z-axis.
+			double b;   ///< Blue.
+		};
+
+		double3() noexcept = default;
+
+		/// \brief Constructor.
+		/// \param[in] a First component.
+		/// \param[in] b Second component.
+		/// \param[in] c Third component.
+		double3(double a, double b, double c) noexcept:
+			x{a}, y{b}, z{c} {}
+
+		/// \brief Construct from a tuple.
+		/// \param[in] v A tuple.
+		double3(std::tuple<double, double, double> const& v) noexcept {
+			std::tie(this->x, this->y, this->z) = v;
+		}
+
+		/// \brief Construct from an array.
+		/// \param[in] v An array.
+		double3(std::array<double, 3> const& v) noexcept:
+			double3(v[0], v[1], v[2]) {}
+
+		/// \brief
+		///  Shorthand constructor for filling the entire vector to a
+		///  single value.
+		/// \param[in] v The value.
+		double3(double v) noexcept: double3(v, v, v) {}
+
+		bool operator==(double3 const& v) const noexcept {
+			return this->x == v.x
+				&& this->y == v.y
+				&& this->z == v.z;
+		}
+	};
 
 	/// \brief
 	///  Basic 3D vector with `std::int_least16_t` components. This is
 	///  basically a signed version of `bl::vec3` just for calculations.
-	using offset3 = basic3<std::int_least16_t>;
+	class offset3 {
+	public:
+		std::int_least16_t x{}; ///< X-axis.
+		std::int_least16_t y{}; ///< Y-axis.
+		std::int_least16_t z{}; ///< Z-axis.
+
+		offset3() noexcept = default;
+
+		/// \brief Constructor.
+		/// \param[in] a First component.
+		/// \param[in] b Second component.
+		/// \param[in] c Third component.
+		offset3(std::int_least16_t a, std::int_least16_t b,
+			std::int_least16_t c) noexcept: x{a}, y{b}, z{c} {}
+
+		/// \brief Construct from a tuple.
+		/// \param[in] v A tuple.
+		offset3(std::tuple<
+			std::int_least16_t, std::int_least16_t,
+			std::int_least16_t
+		> const& v) noexcept {
+			std::tie(this->x, this->y, this->z) = v;
+		}
+
+		/// \brief Construct from an array.
+		/// \param[in] v An array.
+		offset3(std::array<std::int_least16_t, 3> const& v) noexcept:
+			offset3(v[0], v[1], v[2]) {}
+
+		/// \brief
+		///  Shorthand constructor for filling the entire vector to a
+		///  single value.
+		/// \param[in] v The value.
+		offset3(std::int_least16_t v) noexcept: offset3(v, v, v) {}
+
+		bool operator==(offset3 const&) const noexcept = default;
+	};
+
+	// Implementation detail namespace. Not part of the public API so the
+	// contents may change at any time.
+	namespace _ {
+		// A normal person would add operator overloads for each
+		// combination of vectors and scalars:
+		//
+		// vec3 + vec3
+		// vec3 + scalar
+		// scalar + vec3
+		// ...
+		//
+		// Instead, I chose to write 50 lines of template
+		// metaprogramming.
+
+		template<class a_t, class b_t, class to_t>
+		concept both_convertible_to = std::convertible_to<a_t, to_t>
+			&& std::convertible_to<b_t, to_t>;
+
+		template<class a_t, class b_t>
+		class both_vector_convertible {
+		public:
+			static constexpr bool value = false;
+		};
+
+		template<class a_t, class b_t>
+			requires both_convertible_to<a_t, b_t, vec3>
+		class both_vector_convertible<a_t, b_t> {
+		public:
+			static constexpr bool value = true;
+			using type = vec3;
+		};
+
+		template<class a_t, class b_t>
+			requires both_convertible_to<a_t, b_t, rotation>
+		class both_vector_convertible<a_t, b_t> {
+		public:
+			static constexpr bool value = true;
+			using type = rotation;
+		};
+
+		template<class a_t, class b_t>
+			requires both_convertible_to<a_t, b_t, double3>
+		class both_vector_convertible<a_t, b_t> {
+		public:
+			static constexpr bool value = true;
+			using type = double3;
+		};
+
+		template<class a_t, class b_t>
+			requires both_convertible_to<a_t, b_t, offset3>
+		class both_vector_convertible<a_t, b_t> {
+		public:
+			static constexpr bool value = true;
+			using type = offset3;
+		};
+
+		template<class a_t, class b_t>
+		using both_vector_convertible_t
+			= both_vector_convertible<a_t, b_t>::type;
+
+		template<class a_t, class b_t>
+		constexpr bool both_vector_convertible_v
+			= both_vector_convertible<a_t, b_t>::value;
+
+		template<class a_t, class b_t>
+		concept both_convertible_to_vector
+			= both_vector_convertible_v<a_t, b_t>;
+
+		template<class type>
+		concept vector_like = std::same_as<type, vec3>
+			|| std::same_as<type, rotation>
+			|| std::same_as<type, double3>
+			|| std::same_as<type, offset3>;
+
+		template<class a_t, class b_t>
+		concept vector_compound_op_suitable
+			= both_convertible_to_vector<a_t, b_t>
+			&& vector_like<a_t>;
+	}
+
+	auto operator+(_::vector_like auto v) noexcept {
+		return decltype(v)(+v.x, +v.y, +v.z);
+	}
+
+	auto operator-(_::vector_like auto v) noexcept {
+		return decltype(v)(-v.x, -v.y, -v.z);
+	}
+
+	template<class a_t, class b_t>
+		requires _::both_convertible_to_vector<a_t, b_t>
+	auto operator+(a_t const& a, b_t const& b) noexcept {
+		using type = _::both_vector_convertible_t<a_t, b_t>;
+		auto l{type(a)};
+		auto r{type(b)};
+
+		return type(l.x + r.x, l.y + r.y, l.z + r.z);
+	}
+
+	template<class a_t, class b_t>
+		requires _::both_convertible_to_vector<a_t, b_t>
+	auto operator-(a_t const& a, b_t const& b) noexcept {
+		using type = _::both_vector_convertible_t<a_t, b_t>;
+		auto l{type(a)};
+		auto r{type(b)};
+
+		return type(l.x - r.x, l.y - r.y, l.z - r.z);
+	}
+
+	template<class a_t, class b_t>
+		requires _::both_convertible_to_vector<a_t, b_t>
+	auto operator*(a_t const& a, b_t const& b) noexcept {
+		using type = _::both_vector_convertible_t<a_t, b_t>;
+		auto l{type(a)};
+		auto r{type(b)};
+
+		return type(l.x * r.x, l.y * r.y, l.z * r.z);
+	}
+
+	template<class a_t, class b_t>
+		requires _::both_convertible_to_vector<a_t, b_t>
+	auto operator/(a_t const& a, b_t const& b) noexcept {
+		using type = _::both_vector_convertible_t<a_t, b_t>;
+		auto l{type(a)};
+		auto r{type(b)};
+
+		return type(l.x / r.x, l.y / r.y, l.z / r.z);
+	}
+
+	template<class a_t, class b_t>
+		requires _::both_convertible_to_vector<a_t, b_t>
+		&& (!std::same_as<
+			_::both_vector_convertible_t<a_t, b_t>, double3
+		>)
+	auto operator%(a_t const& a, b_t const& b) noexcept {
+		using type = _::both_vector_convertible_t<a_t, b_t>;
+		auto l{type(a)};
+		auto r{type(b)};
+
+		return type(l.x % r.x, l.y % r.y, l.z % r.z);
+	}
+
+	template<class a_t, class b_t>
+		requires _::vector_compound_op_suitable<a_t, b_t>
+	auto& operator+=(a_t& a, b_t const& b) noexcept {
+		return a = a + b;
+	}
+
+	template<class a_t, class b_t>
+		requires _::vector_compound_op_suitable<a_t, b_t>
+	auto& operator-=(a_t& a, b_t const& b) noexcept {
+		return a = a - b;
+	}
+
+	template<class a_t, class b_t>
+		requires _::vector_compound_op_suitable<a_t, b_t>
+	auto& operator*=(a_t& a, b_t const& b) noexcept {
+		return a = a * b;
+	}
+
+	template<class a_t, class b_t>
+		requires _::vector_compound_op_suitable<a_t, b_t>
+	auto& operator/=(a_t& a, b_t const& b) noexcept {
+		return a = a / b;
+	}
+
+	template<class a_t, class b_t>
+		requires _::vector_compound_op_suitable<a_t, b_t>
+		&& (!std::same_as<
+			_::both_vector_convertible_t<a_t, b_t>, double3
+		>)
+	auto& operator%=(a_t& a, b_t const& b) noexcept {
+		return a = a % b;
+	}
 
 	/// \brief
 	///  Some constant properties and info that is associated with every
@@ -470,108 +835,6 @@ namespace bl {
 			= default;
 	};
 
-	/// \brief
-	///  Represents a 3D position in the Build Logic world or a R8G8B8
-	///  color. The Build Logic world is 256x256x256, by the way.
-	class vec3 {
-	public:
-		union {
-			std::uint8_t x{}; ///< X-axis.
-			std::uint8_t r;	  ///< Red.
-		};
-
-		union {
-			std::uint8_t y{}; ///< Y-axis.
-			std::uint8_t g;	  ///< Green.
-		};
-
-		union {
-			std::uint8_t z{}; ///< Z-axis.
-			std::uint8_t b;	  ///< Blue.
-		};
-
-		vec3() noexcept = default;
-
-		/// \brief Constructor.
-		/// \param[in] a First component.
-		/// \param[in] b Second component.
-		/// \param[in] c Third component.
-		vec3(std::uint8_t a, std::uint8_t b, std::uint8_t c) noexcept:
-			x{a}, y{b}, z{c} {}
-
-		/// \brief
-		///  Shorthand constructor for filling the entire vector to a
-		///  single value.
-		/// \param[in] v The value.
-		vec3(std::uint8_t v) noexcept: vec3(v, v, v) {}
-
-		/// \brief
-		///  Constructor to create the vector from an encoded
-		///  position/color.
-		/// \param[in] v The encoded value.
-		vec3(std::array<char, 4> v);
-
-		bool operator==(vec3 const& v) const noexcept {
-			return this->x == v.x
-				&& this->y == v.y
-				&& this->z == v.z;
-		}
-
-		/// \brief Encode the vector.
-		/// \returns The encoded vector.
-		std::array<char, 4> encode() const;
-	};
-}
-
-template<>
-struct std::hash<bl::vec3> {
-	std::size_t operator()(bl::vec3 const& v) const {
-		return v.z << 16 | v.y << 8 | v.x;
-	}
-};
-
-namespace bl {
-	/// \brief The rotation of a block, measured in right angles.
-	class rotation {
-	public:
-		std::uint_least8_t x{}; ///< X-axis. Each unit is worth 90
-					///< degrees.
-		std::uint_least8_t y{}; ///< Y-axis. Each unit is worth 90
-					///< degrees.
-		std::uint_least8_t z{}; ///< Z-axis. Each unit is worth 90
-					///< degrees.
-
-		rotation() noexcept = default;
-
-		/// \brief Constructor.
-		/// \param[in] a First component.
-		/// \param[in] b Second component.
-		/// \param[in] c Third component.
-		rotation(
-			std::uint_least8_t a, std::uint_least8_t b,
-			std::uint_least8_t c
-		) noexcept: x{a}, y{b}, z{c} {}
-
-		/// \brief Construct the rotation from an encoded rotation.
-		/// \param[in] v The encoded value to decode.
-		rotation(char v);
-
-		bool operator==(rotation const&) const noexcept = default;
-
-		/// \brief Encode the rotation.
-		/// \returns The encoded rotation.
-		char encode() const;
-	};
-}
-
-template<>
-struct std::hash<bl::rotation> {
-	std::size_t operator()(bl::rotation const& v) const {
-		return v.z << 4 | v.y << 2 | v.x;
-	}
-};
-
-namespace bl {
 	/// \brief Configuration for `Delay`s.
 	class delay_cfg {
 	public:
@@ -1158,14 +1421,16 @@ namespace bl {
 		/// \brief
 		///  Voxelize a triangle into blocks. This function doesn't
 		///  actually place any blocks; that task is delegated to an
-		///  user-provided function.
+		///  user-provided function. The function is called with a block
+		///  position and barycentric coordinates.
 		/// \param[in] a A vertex.
 		/// \param[in] b A vertex.
 		/// \param[in] c A vertex.
-		/// \param[in] fn A function accepting a `bl::vec3`.
+		/// \param[in] fn
+		///  A function accepting a `bl::vec3` and `bl::double3`.
 		void voxelize(
 			double3 a, double3 b, double3 c,
-			std::invocable<vec3> auto&& fn
+			std::invocable<vec3 const&, double3 const&> auto&& fn
 		);
 	};
 
@@ -1441,8 +1706,13 @@ namespace bl {
 }
 
 void bl::emplacement::voxelize(
-	double3 a, double3 b, double3 c, std::invocable<vec3> auto&& fn
+	double3 a, double3 b, double3 c,
+	std::invocable<vec3 const&, double3 const&> auto&& fn
 ) {
+	// The idea is to loop through each voxel (block) in the bounding box of
+	// the triangle and run a triangle-box intersection test, using the
+	// separating axis theorem. If the test succeeds then place the block.
+
 	constexpr auto inf{std::numeric_limits<double>::infinity()};
 
 	auto dot([](double3 l, double3 r) {
@@ -1454,6 +1724,10 @@ void bl::emplacement::voxelize(
 			l.y * r.z - l.z * r.y, l.z * r.x - l.x * r.z,
 			l.x * r.y - l.y * r.x
 		);
+	}};
+
+	auto norm{[](double3 v) {
+		return v * (1 / std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z));
 	}};
 
 	auto get_interval_tri([&](double3 axis) {
@@ -1471,7 +1745,7 @@ void bl::emplacement::voxelize(
 
 	auto get_interval_vox([&](vec3 p, double3 axis) {
 		auto i{double3(p.x, p.y, p.z)};
-		auto a{double3(p.x + 1, p.y + 1, p.z + 1)};
+		auto a{i + 1};
 
 		double min{+inf};
 		double max{-inf};
@@ -1496,9 +1770,9 @@ void bl::emplacement::voxelize(
 		return b_min <= a_max && a_min <= b_max;
 	});
 
-	double3 f0{b.x - a.x, b.y - a.y, b.z - a.z};
-	double3 f1{c.x - b.x, c.y - b.y, c.z - b.z};
-	double3 f2{a.x - c.x, a.y - c.y, a.z - c.z};
+	double3 f0{b - a};
+	double3 f1{c - b};
+	double3 f2{a - c};
 
 	double3 u0{1, 0, 0};
 	double3 u1{0, 1, 0};
@@ -1519,6 +1793,36 @@ void bl::emplacement::voxelize(
 		return true;
 	});
 
+	double3 e0{b - a};
+	double3 e1{c - a};
+	double d00{dot(e0, e0)};
+	double d01{dot(e0, e1)};
+	double d11{dot(e1, e1)};
+	double3 tri_norm{norm(cross(e0, e1))};
+
+	auto barycentric([&](double3 p) {
+		// Not fully sure how this works.
+
+		double3 d{p - a};
+		double d20{dot(d, e0)};
+		double d21{dot(d, e1)};
+
+		double inv_denom{1 / (d00 * d11 - d01 * d01)};
+		double v{(d11 * d20 - d01 * d21) * inv_denom};
+		double w{(d00 * d21 - d01 * d20) * inv_denom};
+		double u{1 - v - w};
+
+		return double3(u, v, w);
+	});
+
+	auto doit([&](std::uint8_t x, std::uint8_t y, std::uint8_t z) {
+		vec3 p{x, y, z};
+		auto pv{double3(x, y, z)};
+		double3 p_proj{pv - dot(pv - a, tri_norm) * tri_norm};
+
+		if (test(p)) { fn(p, barycentric(p_proj)); }
+	});
+
 	auto min{vec3(
 		std::floor(std::min({a.x, b.x, c.x})),
 		std::floor(std::min({a.y, b.y, c.y})),
@@ -1534,8 +1838,7 @@ void bl::emplacement::voxelize(
 	for (std::uint8_t x{min.x}; x < max.x; ++x) {
 		for (std::uint8_t y{min.y}; y < max.y; ++y) {
 			for (std::uint8_t z{min.z}; z < max.z; ++z) {
-				vec3 p{x, y, z};
-				if (test(p)) { fn(p); }
+				doit(x, y, z);
 			}
 		}
 	}

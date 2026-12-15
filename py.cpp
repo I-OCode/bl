@@ -11,6 +11,57 @@ static std::string repr(auto const& x) {
 	return py::repr(py::cast(x)).template cast<std::string>();
 }
 
+static void check0(auto v, std::string_view msg) {
+	bool zerodiv{};
+	if constexpr (bl::_::vector_like<decltype(v)>) {
+		zerodiv = v.x == 0 || v.y == 0 || v.z == 0;
+	} else {
+		zerodiv = v == 0;
+	}
+
+	if (zerodiv) {
+		py::set_error(PyExc_ZeroDivisionError, msg.data());
+		throw py::error_already_set();
+	}
+}
+
+static void check0div(auto const& v) { check0(v, "division by zero"); }
+static void check0mod(auto const& v) { check0(v, "integer modulo by zero"); }
+
+template<class a_t, class b_t>
+static auto vector_truediv(a_t const& a, b_t const& b) {
+	check0div(b);
+	return a / b;
+}
+
+template<class a_t, class b_t>
+static auto vector_mod(a_t const& a, b_t const& b) {
+	check0mod(b);
+	return a % b;
+}
+
+template<class a_t, class b_t>
+static auto& vector_itruediv(a_t& a, b_t const& b) {
+	check0div(b);
+	return a /= b;
+}
+
+template<class a_t, class b_t>
+static auto& vector_imod(a_t& a, b_t const& b) {
+	check0mod(b);
+	return a %= b;
+}
+
+template<class a_t, class b_t>
+static auto vector_rtruediv(a_t const& a, b_t const& b) {
+	return vector_truediv(b, a);
+}
+
+template<class a_t, class b_t>
+static auto vector_rmod(a_t const& a, b_t const& b) {
+	return vector_mod(b, a);
+}
+
 using namespace py::literals;
 
 using opaque0_t = std::unordered_map<std::uint8_t, std::uint8_t>;
@@ -322,16 +373,173 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.value("ePyramid", bl::detection_shape::ePyramid)
 		.finalize();
 
+	py::classh<bl::vec3>(m, "vec3")
+		.def_readwrite("x", &bl::vec3::x)
+		.def_readwrite("y", &bl::vec3::y)
+		.def_readwrite("z", &bl::vec3::z)
+		.def_readwrite("r", &bl::vec3::r)
+		.def_readwrite("g", &bl::vec3::g)
+		.def_readwrite("b", &bl::vec3::b)
+		.def(py::init())
+		.def(py::init<bl::vec3 const&>())
+		.def(py::init<std::uint8_t, std::uint8_t, std::uint8_t>())
+		.def(py::init<
+			std::tuple<std::uint8_t, std::uint8_t, std::uint8_t>
+		>())
+		.def(py::init<std::array<std::uint8_t, 3>>())
+		.def(py::init<std::uint8_t>())
+		.def(py::init<std::array<char, 4>>())
+		.def(py::self == py::self)
+		.def(py::self != py::self)
+		.def(+py::self)
+		.def(-py::self)
+		.def(py::self + py::self)
+		.def(py::self + std::uint8_t())
+		.def(std::uint8_t() + py::self)
+		.def(py::self - py::self)
+		.def(py::self - std::uint8_t())
+		.def(std::uint8_t() - py::self)
+		.def(py::self * py::self)
+		.def(py::self * std::uint8_t())
+		.def(std::uint8_t() * py::self)
+		.def("__truediv__", vector_truediv<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__truediv__", vector_truediv<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__rtruediv__", vector_rtruediv<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__mod__", vector_mod<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__mod__", vector_mod<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__rmod__", vector_rmod<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def(py::self += py::self)
+		.def(py::self += std::uint8_t())
+		.def(py::self -= py::self)
+		.def(py::self -= std::uint8_t())
+		.def(py::self *= py::self)
+		.def(py::self *= std::uint8_t())
+		.def("__itruediv__", vector_itruediv<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__itruediv__", vector_itruediv<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__imod__", vector_imod<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__imod__", vector_imod<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("encode", &bl::vec3::encode)
+		.def("__repr__", [](bl::vec3 const& v) {
+			return std::format(
+				"vec3({}, {}, {})", repr(v.x), repr(v.y),
+				repr(v.z)
+			);
+		});
+
+	py::classh<bl::rotation>(m, "rotation")
+		.def_readwrite("x", &bl::rotation::x)
+		.def_readwrite("y", &bl::rotation::y)
+		.def_readwrite("z", &bl::rotation::z)
+		.def(py::init())
+		.def(py::init<bl::rotation const&>())
+		.def(py::init<
+			std::uint_least8_t, std::uint_least8_t,
+			std::uint_least8_t
+		>())
+		.def(py::init<std::
+				tuple<std::uint_least8_t, std::uint_least8_t,
+					std::uint_least8_t>>())
+		.def(py::init<std::array<std::uint_least8_t, 3>>())
+		.def(py::init<std::uint_least8_t>())
+		.def(py::init<char>())
+		.def(py::self == py::self)
+		.def(py::self != py::self)
+		.def(+py::self)
+		.def(-py::self)
+		.def(py::self + py::self)
+		.def(py::self + std::uint_least8_t())
+		.def(std::uint_least8_t() + py::self)
+		.def(py::self - py::self)
+		.def(py::self - std::uint_least8_t())
+		.def(std::uint_least8_t() - py::self)
+		.def(py::self * py::self)
+		.def(py::self * std::uint_least8_t())
+		.def(std::uint_least8_t() * py::self)
+		.def("__truediv__", vector_truediv<bl::rotation, bl::rotation>,
+			py::is_operator())
+		.def("__truediv__",
+			vector_truediv<bl::rotation, std::uint_least8_t>,
+			py::is_operator())
+		.def("__rtruediv__",
+			vector_rtruediv<bl::rotation, std::uint_least8_t>,
+			py::is_operator())
+		.def("__mod__", vector_mod<bl::rotation, bl::rotation>,
+			py::is_operator())
+		.def("__mod__", vector_mod<bl::rotation, std::uint_least8_t>,
+			py::is_operator())
+		.def("__rmod__", vector_rmod<bl::rotation, std::uint_least8_t>,
+			py::is_operator())
+		.def(py::self += py::self)
+		.def(py::self += std::uint_least8_t())
+		.def(py::self -= py::self)
+		.def(py::self -= std::uint_least8_t())
+		.def(py::self *= py::self)
+		.def(py::self *= std::uint_least8_t())
+		.def("__itruediv__",
+			vector_itruediv<bl::rotation, bl::rotation>,
+			py::is_operator())
+		.def("__itruediv__",
+			vector_itruediv<bl::rotation, std::uint_least8_t>,
+			py::is_operator())
+		.def("__imod__", vector_imod<bl::rotation, bl::rotation>,
+			py::is_operator())
+		.def("__imod__", vector_imod<bl::rotation, std::uint_least8_t>,
+			py::is_operator())
+		.def("encode", &bl::rotation::encode)
+		.def("__repr__", [](bl::rotation const& v) {
+			return std::format(
+				"rotation({}, {}, {})", repr(v.x), repr(v.y),
+				repr(v.z)
+			);
+		});
+
 	py::classh<bl::double3>(m, "double3")
 		.def_readwrite("x", &bl::double3::x)
 		.def_readwrite("y", &bl::double3::y)
 		.def_readwrite("z", &bl::double3::z)
+		.def_readwrite("r", &bl::double3::r)
+		.def_readwrite("g", &bl::double3::g)
+		.def_readwrite("b", &bl::double3::b)
 		.def(py::init())
 		.def(py::init<bl::double3 const&>())
 		.def(py::init<double, double, double>())
+		.def(py::init<std::tuple<double, double, double>>())
+		.def(py::init<std::array<double, 3>>())
 		.def(py::init<double>())
 		.def(py::self == py::self)
 		.def(py::self != py::self)
+		.def(+py::self)
+		.def(-py::self)
+		.def(py::self + py::self)
+		.def(py::self + double())
+		.def(double() + py::self)
+		.def(py::self - py::self)
+		.def(py::self - double())
+		.def(double() - py::self)
+		.def(py::self * py::self)
+		.def(py::self * double())
+		.def(double() * py::self)
+		.def(py::self / py::self)
+		.def(py::self / double())
+		.def(double() / py::self)
+		.def(py::self += py::self)
+		.def(py::self += double())
+		.def(py::self -= py::self)
+		.def(py::self -= double())
+		.def(py::self *= py::self)
+		.def(py::self *= double())
+		.def(py::self /= py::self)
+		.def(py::self /= double())
 		.def("__repr__", [](bl::double3 const& v) {
 			return std::format(
 				"double3({}, {}, {})", repr(v.x), repr(v.y),
@@ -349,9 +557,53 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			std::int_least16_t, std::int_least16_t,
 			std::int_least16_t
 		>())
+		.def(py::init<std::
+				tuple<std::int_least16_t, std::int_least16_t,
+					std::int_least16_t>>())
+		.def(py::init<std::array<std::int_least16_t, 3>>())
 		.def(py::init<std::int_least16_t>())
 		.def(py::self == py::self)
 		.def(py::self != py::self)
+		.def(+py::self)
+		.def(-py::self)
+		.def(py::self + py::self)
+		.def(py::self + std::int_least16_t())
+		.def(std::int_least16_t() + py::self)
+		.def(py::self - py::self)
+		.def(py::self - std::int_least16_t())
+		.def(std::int_least16_t() - py::self)
+		.def(py::self * py::self)
+		.def(py::self * std::int_least16_t())
+		.def(std::int_least16_t() * py::self)
+		.def("__truediv__", vector_truediv<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__truediv__",
+			vector_truediv<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__rtruediv__",
+			vector_rtruediv<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__mod__", vector_mod<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__mod__", vector_mod<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__rmod__", vector_rmod<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def(py::self += py::self)
+		.def(py::self += std::int_least16_t())
+		.def(py::self -= py::self)
+		.def(py::self -= std::int_least16_t())
+		.def(py::self *= py::self)
+		.def(py::self *= std::int_least16_t())
+		.def("__itruediv__", vector_itruediv<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__itruediv__",
+			vector_itruediv<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__imod__", vector_imod<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__imod__", vector_imod<bl::offset3, std::int_least16_t>,
+			py::is_operator())
 		.def("__repr__", [](bl::offset3 const& v) {
 			return std::format(
 				"offset3({}, {}, {})", repr(v.x), repr(v.y),
@@ -431,49 +683,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			return std::format(
 				"detection_shape_traits(name={}, encoded={})",
 				repr(v.name), repr(v.encoded)
-			);
-		});
-
-	py::classh<bl::vec3>(m, "vec3")
-		.def_readwrite("x", &bl::vec3::x)
-		.def_readwrite("y", &bl::vec3::y)
-		.def_readwrite("z", &bl::vec3::z)
-		.def_readwrite("r", &bl::vec3::r)
-		.def_readwrite("g", &bl::vec3::g)
-		.def_readwrite("b", &bl::vec3::b)
-		.def(py::init())
-		.def(py::init<bl::vec3 const&>())
-		.def(py::init<std::uint8_t, std::uint8_t, std::uint8_t>())
-		.def(py::init<std::uint8_t>())
-		.def(py::init<std::array<char, 4>>())
-		.def(py::self == py::self)
-		.def(py::self != py::self)
-		.def("encode", &bl::vec3::encode)
-		.def("__repr__", [](bl::vec3 const& v) {
-			return std::format(
-				"vec3({}, {}, {})", repr(v.x), repr(v.y),
-				repr(v.z)
-			);
-		});
-
-	py::classh<bl::rotation>(m, "rotation")
-		.def_readwrite("x", &bl::rotation::x)
-		.def_readwrite("y", &bl::rotation::y)
-		.def_readwrite("z", &bl::rotation::z)
-		.def(py::init())
-		.def(py::init<bl::rotation const&>())
-		.def(py::init<
-			std::uint_least8_t, std::uint_least8_t,
-			std::uint_least8_t
-		>())
-		.def(py::init<char>())
-		.def(py::self == py::self)
-		.def(py::self != py::self)
-		.def("encode", &bl::rotation::encode)
-		.def("__repr__", [](bl::rotation const& v) {
-			return std::format(
-				"rotation({}, {}, {})", repr(v.x), repr(v.y),
-				repr(v.z)
 			);
 		});
 
@@ -980,9 +1189,10 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def("voxelize",
 			[](bl::emplacement& v, bl::double3 a, bl::double3 b,
 				bl::double3 c,
-				std::function<void(bl::vec3)> fn) {
-				v.voxelize(a, b, c, fn);
-			})
+				std::function<void(
+					bl::vec3 const&, bl::double3 const&
+				)>
+					fn) { v.voxelize(a, b, c, fn); })
 		.def("__repr__", [](bl::emplacement const& v) {
 			return std::format(
 				"emplacement(blks={}, wires={})", repr(v.blks),

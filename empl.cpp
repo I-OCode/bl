@@ -458,15 +458,11 @@ bl::double3 bl::selection::basic_center() const noexcept {
 		if (it == this->e.blks.cend()) { continue; }
 
 		vec3 p{it->second.pos};
-
-		sum.x += p.x;
-		sum.y += p.y;
-		sum.z += p.z;
-
+		sum += double3(p.x, p.y, p.z);
 		++s;
 	}
 
-	return {sum.x / s, sum.y / s, sum.z / s};
+	return sum / s;
 }
 
 std::pair<bl::vec3, bl::vec3> bl::selection::basic_bounds() const noexcept {
@@ -542,16 +538,11 @@ bl::double3 bl::selection::center() const noexcept {
 		vec3 p{it->second.pos};
 		vec3 q{get_block_corner(it->second)};
 
-		sum.x += p.x + q.x;
-		sum.y += p.y + q.y;
-		sum.z += p.z + q.z;
-
+		sum += double3(p.x, p.y, p.z) + double3(q.x, q.y, q.z);
 		++s;
 	}
 
-	s *= 2;
-
-	return {sum.x / s, sum.y / s, sum.z / s};
+	return sum / (s * 2);
 }
 
 std::pair<bl::vec3, bl::vec3> bl::selection::bounds() const noexcept {
@@ -613,9 +604,7 @@ simplify_region(bl::vec3 a, bl::vec3 b) noexcept {
 }
 
 static bl::vec3 block_offset_to_size(bl::offset3 o) noexcept {
-	return bl::vec3(
-		std::abs(o.x) + 1, std::abs(o.y) + 1, std::abs(o.z) + 1
-	);
+	return bl::vec3(std::abs(o.x), std::abs(o.y), std::abs(o.z)) + 1;
 }
 
 static void rot(
@@ -658,7 +647,7 @@ void bl::selection::rotate(offset3 o, vec3 a, vec3 b) const {
 bool bl::selection::basic_pack(vec3 a, vec3 b) const {
 	bool everything_fit{true};
 	auto [p, o]{simplify_region(a, b)};
-	auto reg_s{offset3(o.x + 1, o.y + 1, o.z + 1)};
+	auto reg_s{offset3(o.x, o.y, o.z) + 1};
 	offset3 c{};
 	std::uint8_t height{};
 	std::uint8_t depth{};

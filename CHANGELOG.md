@@ -3,8 +3,11 @@
 ## 0.11.0
 
 - Removed `bl::selection::wires`.
-- Added the following things:
-  - `bl::selection::clear()`
+- Added the `bl::selection::clear()` method.
+- Added triangle voxelization (`bl::emplacement::voxelize()`).
+- Added `std::tuple` and `std::array` constructors for vectors.
+- Added `r`, `g`, and `b` members to `bl::double3`.
+- Added arithmetic operator overloads for vectors.
 
 ## 0.10.1
 

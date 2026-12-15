@@ -270,6 +270,39 @@ methods do what you think they do. `basic_region()` creates a new selection of
 the blocks in a region. A region is simply two `vec3`s that represent the two
 opposite corners of a 3D box-shaped region.
 
+Another cool thing you can do is triangle voxelization. The following code
+snippet makes a colorful triangle and prints the savestring:
+
+```cpp
+void normalize(double x) {                  def normalize(x):
+    auto v{std::round(x * 255)};                v = round(x * 255)
+    return std::clamp(v, 0, 255);               return min(max(v, 0), 255)
+}
+
+bl::double3 a{100, 0, 100};                 a = bl.double3(100, 0, 100)
+bl::double3 b{150, 5, 75};                  b = bl.double3(150, 5, 75)
+bl::double3 c{125, 10, 150};                c = bl.double3(125, 10, 150)
+
+bl::emplacement e{};                        e = bl.emplacement()
+
+auto fn{[&e](auto p, auto b) {              fn = lambda p, b: (
+    e.place({                                   e.place(bl.block(
+        .name = bl::block_name::eBlock,             name = bl.block_name.eBlock,
+        .pos = p,                                   pos = p,
+        .color = bl::vec3(                          color = bl.vec3(
+            normalize(b.x),                             normalize(b.x),
+            normalize(b.y),                             normalize(b.y),
+            normalize(b.z)                              normalize(b.z)
+        )                                           )
+    });                                         ))
+}};                                         )
+
+e.voxelize(a, b, c, fn);                    e.voxelize(a, b, c, fn)
+std::print("{}", e.save());                 print(e.save(), end="")
+```
+
+#### Synthesis
+
 You can also synthesize Verilog/SystemVerilog into logic components:
 
 ```cpp
@@ -314,30 +347,16 @@ You can omit the `-sv` if your code is not SystemVerilog. You can also use
 `hierarchy -top <name of top module>` instead of `hierarchy -auto-top` to
 manually specify the top module.
 
+The `read_verilog` Yosys command isn't very good at parsing SystemVerilog so
+consider using the `read_slang` command instead, which has excellent
+SystemVerilog support (Yosys 0.67+ built-in, Yosys 0.59+ with the
+[`slang`](https://github.com/povik/sv-elab) plugin).
+
 > [!NOTE]
 >
 > Division or modulo wider than 16 bits is not supported. Exponentiation with
 > non-constants is also not supported. Non-zero reset values for async-reset
 > DFFs are not supported.
-
-Another cool thing you can do is triangle voxelization. The following code
-snippet makes a triangle and prints the savestring:
-
-```cpp
-bl::double3 a{100, 0, 100};                 a = bl.double3(100, 0, 100)
-bl::double3 b{150, 5, 75};                  b = bl.double3(150, 5, 75)
-bl::double3 c{125, 10, 150};                c = bl.double3(125, 10, 150)
-
-bl::emplacement e{};                        e = bl.emplacement()
-e.voxelize(a, b, c, [&e](auto p) {          e.voxelize(a, b, c, lambda p:
-    e.place({                                   e.place(bl.block(
-        .name = bl::block_name::eBlock,             name = bl.block_name.eBlock,
-        .pos = p                                    pos = p
-    });                                         )
-});                                         )
-
-std::print("{}", e.save());                 print(e.save(), end="")
-```
 
 ### Macros (C++ only)
 
