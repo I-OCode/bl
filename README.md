@@ -120,6 +120,12 @@ unsigned 8-bit integer components. `rotation`s are intrinsic Tait–Bryan angles
 (I think) with 90 degree units. Thus an angle of `0` means 0°, `1` means 90°,
 `2` means 180° and so on.
 
+`vec3`, `rotation`, `offset3` (used later on), and `double3` (used later on) are
+all basic 3D vectors. Vector arithmetic is supported. In Python, doing division
+on integer vectors produces a `double3`. `//` and `%` behave in the Python
+style. However, you cannot do `/=` on integer vectors. Overflow or division by
+zero causes an error.
+
 ### Wires and other stuff
 
 This is the basic flow to creating wires:

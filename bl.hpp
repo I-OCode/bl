@@ -361,7 +361,7 @@ namespace bl {
 		///  Constructor to create the vector from an encoded
 		///  position/color.
 		/// \param[in] v The encoded value.
-		vec3(std::array<char, 4> v);
+		explicit vec3(std::array<char, 4> v);
 
 		bool operator==(vec3 const& v) const noexcept {
 			return this->x == v.x
@@ -419,15 +419,9 @@ namespace bl {
 		rotation(std::array<std::uint_least8_t, 3> const& v) noexcept:
 			rotation(v[0], v[1], v[2]) {}
 
-		/// \brief
-		///  Shorthand constructor for filling the entire vector to a
-		///  single value.
-		/// \param[in] v The value.
-		rotation(std::uint_least8_t v) noexcept: rotation(v, v, v) {}
-
 		/// \brief Construct the rotation from an encoded rotation.
 		/// \param[in] v The encoded value to decode.
-		rotation(char v);
+		explicit rotation(char v);
 
 		bool operator==(rotation const&) const noexcept = default;
 

@@ -261,7 +261,7 @@ bl::block_placer_cfg::block_placer_cfg(std::string_view v) {
 		this->name = block_name_from_block_id(id);
 	}
 
-	this->rot = s.read_single().value();
+	this->rot = rotation(s.read_single().value());
 }
 
 std::string bl::block_placer_cfg::to_value() const {

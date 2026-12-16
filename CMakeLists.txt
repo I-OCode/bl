@@ -88,7 +88,7 @@ if(BL_PYTHON_BINDINGS)
   FetchContent_Declare(
     pybind11
     GIT_REPOSITORY https://github.com/pybind/pybind11
-    GIT_TAG 5437962)
+    GIT_TAG e45add4)
 
   set(PYBIND11_FINDPYTHON ON)
   if(SKBUILD_SABI_COMPONENT)

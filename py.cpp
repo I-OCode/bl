@@ -11,50 +11,128 @@ static std::string repr(auto const& x) {
 	return py::repr(py::cast(x)).template cast<std::string>();
 }
 
-static void check0(auto v, std::string_view msg) {
-	bool zerodiv{};
-	if constexpr (bl::_::vector_like<decltype(v)>) {
-		zerodiv = v.x == 0 || v.y == 0 || v.z == 0;
-	} else {
-		zerodiv = v == 0;
-	}
+template<class type>
+static type operate(auto const& a, auto const& b, auto&& op) {
+	auto x{py::cast(a)};
+	auto y{py::cast(b)};
 
-	if (zerodiv) {
-		py::set_error(PyExc_ZeroDivisionError, msg.data());
-		throw py::error_already_set();
-	}
+	auto r{py::reinterpret_steal<py::object>(op(x.ptr(), y.ptr()))};
+	if (r.ptr() == nullptr) { throw py::error_already_set(); }
+
+	return r.template cast<type>();
 }
 
-static void check0div(auto const& v) { check0(v, "division by zero"); }
-static void check0mod(auto const& v) { check0(v, "integer modulo by zero"); }
+template<
+	class a_t, class b_t,
+	class res_type = bl::_::both_vector_convertible_t<a_t, b_t>
+>
+static res_type vector_operate(a_t const& a, b_t const& b, auto&& op) {
+	using type = bl::_::both_vector_convertible_t<a_t, b_t>;
+	using res_comp_type = decltype(res_type::x);
+
+	auto l{type(a)};
+	auto r{type(b)};
+
+	return res_type(
+		operate<res_comp_type>(l.x, r.x, op),
+		operate<res_comp_type>(l.y, r.y, op),
+		operate<res_comp_type>(l.z, r.z, op)
+	);
+}
+
+template<class a_t, class b_t>
+static auto vector_add(a_t const& a, b_t const& b) {
+	return vector_operate<a_t, b_t>(a, b, PyNumber_Add);
+}
+
+template<class a_t, class b_t>
+static auto vector_sub(a_t const& a, b_t const& b) {
+	return vector_operate<a_t, b_t>(a, b, PyNumber_Subtract);
+}
+
+template<class a_t, class b_t>
+static auto vector_mul(a_t const& a, b_t const& b) {
+	return vector_operate<a_t, b_t>(a, b, PyNumber_Multiply);
+}
 
 template<class a_t, class b_t>
 static auto vector_truediv(a_t const& a, b_t const& b) {
-	check0div(b);
-	return a / b;
+	return vector_operate<a_t, b_t, bl::double3>(a, b, PyNumber_TrueDivide);
+}
+
+template<class a_t, class b_t>
+static auto vector_floordiv(a_t const& a, b_t const& b) {
+	return vector_operate<a_t, b_t>(a, b, PyNumber_FloorDivide);
 }
 
 template<class a_t, class b_t>
 static auto vector_mod(a_t const& a, b_t const& b) {
-	check0mod(b);
-	return a % b;
+	return vector_operate<a_t, b_t>(a, b, PyNumber_Remainder);
+}
+
+template<class type>
+static auto vector_pos(type const& v) {
+	return v;
+}
+
+template<class type>
+static auto vector_neg(type const& v) {
+	return vector_sub(type(), v);
+}
+
+template<class a_t, class b_t>
+static auto& vector_iadd(a_t& a, b_t const& b) {
+	return a = vector_add(a, b);
+}
+
+template<class a_t, class b_t>
+static auto& vector_isub(a_t& a, b_t const& b) {
+	return a = vector_sub(a, b);
+}
+
+template<class a_t, class b_t>
+static auto& vector_imul(a_t& a, b_t const& b) {
+	return a = vector_mul(a, b);
 }
 
 template<class a_t, class b_t>
 static auto& vector_itruediv(a_t& a, b_t const& b) {
-	check0div(b);
-	return a /= b;
+	return a = vector_truediv(a, b);
+}
+
+template<class a_t, class b_t>
+static auto& vector_ifloordiv(a_t& a, b_t const& b) {
+	return a = vector_floordiv(a, b);
 }
 
 template<class a_t, class b_t>
 static auto& vector_imod(a_t& a, b_t const& b) {
-	check0mod(b);
-	return a %= b;
+	return a = vector_mod(a, b);
+}
+
+template<class a_t, class b_t>
+static auto vector_radd(a_t const& a, b_t const& b) {
+	return vector_add(b, a);
+}
+
+template<class a_t, class b_t>
+static auto vector_rsub(a_t const& a, b_t const& b) {
+	return vector_sub(b, a);
+}
+
+template<class a_t, class b_t>
+static auto vector_rmul(a_t const& a, b_t const& b) {
+	return vector_mul(b, a);
 }
 
 template<class a_t, class b_t>
 static auto vector_rtruediv(a_t const& a, b_t const& b) {
 	return vector_truediv(b, a);
+}
+
+template<class a_t, class b_t>
+static auto vector_rfloordiv(a_t const& a, b_t const& b) {
+	return vector_floordiv(b, a);
 }
 
 template<class a_t, class b_t>
@@ -391,22 +469,37 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<std::array<char, 4>>())
 		.def(py::self == py::self)
 		.def(py::self != py::self)
-		.def(+py::self)
-		.def(-py::self)
-		.def(py::self + py::self)
-		.def(py::self + std::uint8_t())
-		.def(std::uint8_t() + py::self)
-		.def(py::self - py::self)
-		.def(py::self - std::uint8_t())
-		.def(std::uint8_t() - py::self)
-		.def(py::self * py::self)
-		.def(py::self * std::uint8_t())
-		.def(std::uint8_t() * py::self)
+		.def("__pos__", vector_pos<bl::vec3>, py::is_operator())
+		.def("__neg__", vector_neg<bl::vec3>, py::is_operator())
+		.def("__add__", vector_add<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__add__", vector_add<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__radd__", vector_radd<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__sub__", vector_sub<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__sub__", vector_sub<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__rsub__", vector_rsub<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__mul__", vector_mul<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__mul__", vector_mul<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__rmul__", vector_rmul<bl::vec3, std::uint8_t>,
+			py::is_operator())
 		.def("__truediv__", vector_truediv<bl::vec3, bl::vec3>,
 			py::is_operator())
 		.def("__truediv__", vector_truediv<bl::vec3, std::uint8_t>,
 			py::is_operator())
 		.def("__rtruediv__", vector_rtruediv<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__floordiv__", vector_floordiv<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__floordiv__", vector_floordiv<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__rfloordiv__", vector_rfloordiv<bl::vec3, std::uint8_t>,
 			py::is_operator())
 		.def("__mod__", vector_mod<bl::vec3, bl::vec3>,
 			py::is_operator())
@@ -414,15 +507,21 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			py::is_operator())
 		.def("__rmod__", vector_rmod<bl::vec3, std::uint8_t>,
 			py::is_operator())
-		.def(py::self += py::self)
-		.def(py::self += std::uint8_t())
-		.def(py::self -= py::self)
-		.def(py::self -= std::uint8_t())
-		.def(py::self *= py::self)
-		.def(py::self *= std::uint8_t())
-		.def("__itruediv__", vector_itruediv<bl::vec3, bl::vec3>,
+		.def("__iadd__", vector_iadd<bl::vec3, bl::vec3>,
 			py::is_operator())
-		.def("__itruediv__", vector_itruediv<bl::vec3, std::uint8_t>,
+		.def("__iadd__", vector_iadd<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__isub__", vector_isub<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__isub__", vector_isub<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__imul__", vector_imul<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__imul__", vector_imul<bl::vec3, std::uint8_t>,
+			py::is_operator())
+		.def("__ifloordiv__", vector_ifloordiv<bl::vec3, bl::vec3>,
+			py::is_operator())
+		.def("__ifloordiv__", vector_ifloordiv<bl::vec3, std::uint8_t>,
 			py::is_operator())
 		.def("__imod__", vector_imod<bl::vec3, bl::vec3>,
 			py::is_operator())
@@ -454,46 +553,31 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<char>())
 		.def(py::self == py::self)
 		.def(py::self != py::self)
-		.def(+py::self)
-		.def(-py::self)
-		.def(py::self + py::self)
-		.def(py::self + std::uint_least8_t())
-		.def(std::uint_least8_t() + py::self)
-		.def(py::self - py::self)
-		.def(py::self - std::uint_least8_t())
-		.def(std::uint_least8_t() - py::self)
-		.def(py::self * py::self)
-		.def(py::self * std::uint_least8_t())
-		.def(std::uint_least8_t() * py::self)
+		.def("__pos__", vector_pos<bl::rotation>, py::is_operator())
+		.def("__neg__", vector_neg<bl::rotation>, py::is_operator())
+		.def("__add__", vector_add<bl::rotation, bl::rotation>,
+			py::is_operator())
+		.def("__sub__", vector_sub<bl::rotation, bl::rotation>,
+			py::is_operator())
+		.def("__mul__", vector_mul<bl::rotation, bl::rotation>,
+			py::is_operator())
 		.def("__truediv__", vector_truediv<bl::rotation, bl::rotation>,
 			py::is_operator())
-		.def("__truediv__",
-			vector_truediv<bl::rotation, std::uint_least8_t>,
-			py::is_operator())
-		.def("__rtruediv__",
-			vector_rtruediv<bl::rotation, std::uint_least8_t>,
+		.def("__floordiv__",
+			vector_floordiv<bl::rotation, bl::rotation>,
 			py::is_operator())
 		.def("__mod__", vector_mod<bl::rotation, bl::rotation>,
 			py::is_operator())
-		.def("__mod__", vector_mod<bl::rotation, std::uint_least8_t>,
+		.def("__iadd__", vector_iadd<bl::rotation, bl::rotation>,
 			py::is_operator())
-		.def("__rmod__", vector_rmod<bl::rotation, std::uint_least8_t>,
+		.def("__isub__", vector_isub<bl::rotation, bl::rotation>,
 			py::is_operator())
-		.def(py::self += py::self)
-		.def(py::self += std::uint_least8_t())
-		.def(py::self -= py::self)
-		.def(py::self -= std::uint_least8_t())
-		.def(py::self *= py::self)
-		.def(py::self *= std::uint_least8_t())
-		.def("__itruediv__",
-			vector_itruediv<bl::rotation, bl::rotation>,
+		.def("__imul__", vector_imul<bl::rotation, bl::rotation>,
 			py::is_operator())
-		.def("__itruediv__",
-			vector_itruediv<bl::rotation, std::uint_least8_t>,
+		.def("__ifloordiv__",
+			vector_ifloordiv<bl::rotation, bl::rotation>,
 			py::is_operator())
 		.def("__imod__", vector_imod<bl::rotation, bl::rotation>,
-			py::is_operator())
-		.def("__imod__", vector_imod<bl::rotation, std::uint_least8_t>,
 			py::is_operator())
 		.def("encode", &bl::rotation::encode)
 		.def("__repr__", [](bl::rotation const& v) {
@@ -518,28 +602,69 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<double>())
 		.def(py::self == py::self)
 		.def(py::self != py::self)
-		.def(+py::self)
-		.def(-py::self)
-		.def(py::self + py::self)
-		.def(py::self + double())
-		.def(double() + py::self)
-		.def(py::self - py::self)
-		.def(py::self - double())
-		.def(double() - py::self)
-		.def(py::self * py::self)
-		.def(py::self * double())
-		.def(double() * py::self)
-		.def(py::self / py::self)
-		.def(py::self / double())
-		.def(double() / py::self)
-		.def(py::self += py::self)
-		.def(py::self += double())
-		.def(py::self -= py::self)
-		.def(py::self -= double())
-		.def(py::self *= py::self)
-		.def(py::self *= double())
-		.def(py::self /= py::self)
-		.def(py::self /= double())
+		.def("__pos__", vector_pos<bl::double3>, py::is_operator())
+		.def("__neg__", vector_neg<bl::double3>, py::is_operator())
+		.def("__add__", vector_add<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__add__", vector_add<bl::double3, double>,
+			py::is_operator())
+		.def("__radd__", vector_radd<bl::double3, double>,
+			py::is_operator())
+		.def("__sub__", vector_sub<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__sub__", vector_sub<bl::double3, double>,
+			py::is_operator())
+		.def("__rsub__", vector_rsub<bl::double3, double>,
+			py::is_operator())
+		.def("__mul__", vector_mul<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__mul__", vector_mul<bl::double3, double>,
+			py::is_operator())
+		.def("__rmul__", vector_rmul<bl::double3, double>,
+			py::is_operator())
+		.def("__truediv__", vector_truediv<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__truediv__", vector_truediv<bl::double3, double>,
+			py::is_operator())
+		.def("__rtruediv__", vector_rtruediv<bl::double3, double>,
+			py::is_operator())
+		.def("__floordiv__", vector_floordiv<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__floordiv__", vector_floordiv<bl::double3, double>,
+			py::is_operator())
+		.def("__rfloordiv__", vector_rfloordiv<bl::double3, double>,
+			py::is_operator())
+		.def("__mod__", vector_mod<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__mod__", vector_mod<bl::double3, double>,
+			py::is_operator())
+		.def("__rmod__", vector_rmod<bl::double3, double>,
+			py::is_operator())
+		.def("__iadd__", vector_iadd<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__iadd__", vector_iadd<bl::double3, double>,
+			py::is_operator())
+		.def("__isub__", vector_isub<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__isub__", vector_isub<bl::double3, double>,
+			py::is_operator())
+		.def("__imul__", vector_imul<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__imul__", vector_imul<bl::double3, double>,
+			py::is_operator())
+		.def("__itruediv__", vector_itruediv<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__itruediv__", vector_itruediv<bl::double3, double>,
+			py::is_operator())
+		.def("__ifloordiv__",
+			vector_ifloordiv<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__ifloordiv__", vector_ifloordiv<bl::double3, double>,
+			py::is_operator())
+		.def("__imod__", vector_imod<bl::double3, bl::double3>,
+			py::is_operator())
+		.def("__imod__", vector_imod<bl::double3, double>,
+			py::is_operator())
 		.def("__repr__", [](bl::double3 const& v) {
 			return std::format(
 				"double3({}, {}, {})", repr(v.x), repr(v.y),
@@ -564,17 +689,26 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<std::int_least16_t>())
 		.def(py::self == py::self)
 		.def(py::self != py::self)
-		.def(+py::self)
-		.def(-py::self)
-		.def(py::self + py::self)
-		.def(py::self + std::int_least16_t())
-		.def(std::int_least16_t() + py::self)
-		.def(py::self - py::self)
-		.def(py::self - std::int_least16_t())
-		.def(std::int_least16_t() - py::self)
-		.def(py::self * py::self)
-		.def(py::self * std::int_least16_t())
-		.def(std::int_least16_t() * py::self)
+		.def("__pos__", vector_pos<bl::offset3>, py::is_operator())
+		.def("__neg__", vector_neg<bl::offset3>, py::is_operator())
+		.def("__add__", vector_add<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__add__", vector_add<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__radd__", vector_radd<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__sub__", vector_sub<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__sub__", vector_sub<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__rsub__", vector_rsub<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__mul__", vector_mul<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__mul__", vector_mul<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__rmul__", vector_rmul<bl::offset3, std::int_least16_t>,
+			py::is_operator())
 		.def("__truediv__", vector_truediv<bl::offset3, bl::offset3>,
 			py::is_operator())
 		.def("__truediv__",
@@ -583,22 +717,37 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def("__rtruediv__",
 			vector_rtruediv<bl::offset3, std::int_least16_t>,
 			py::is_operator())
+		.def("__floordiv__", vector_floordiv<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__floordiv__",
+			vector_floordiv<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__rfloordiv__",
+			vector_rfloordiv<bl::offset3, std::int_least16_t>,
+			py::is_operator())
 		.def("__mod__", vector_mod<bl::offset3, bl::offset3>,
 			py::is_operator())
 		.def("__mod__", vector_mod<bl::offset3, std::int_least16_t>,
 			py::is_operator())
 		.def("__rmod__", vector_rmod<bl::offset3, std::int_least16_t>,
 			py::is_operator())
-		.def(py::self += py::self)
-		.def(py::self += std::int_least16_t())
-		.def(py::self -= py::self)
-		.def(py::self -= std::int_least16_t())
-		.def(py::self *= py::self)
-		.def(py::self *= std::int_least16_t())
-		.def("__itruediv__", vector_itruediv<bl::offset3, bl::offset3>,
+		.def("__iadd__", vector_iadd<bl::offset3, bl::offset3>,
 			py::is_operator())
-		.def("__itruediv__",
-			vector_itruediv<bl::offset3, std::int_least16_t>,
+		.def("__iadd__", vector_iadd<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__isub__", vector_isub<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__isub__", vector_isub<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__imul__", vector_imul<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__imul__", vector_imul<bl::offset3, std::int_least16_t>,
+			py::is_operator())
+		.def("__ifloordiv__",
+			vector_ifloordiv<bl::offset3, bl::offset3>,
+			py::is_operator())
+		.def("__ifloordiv__",
+			vector_ifloordiv<bl::offset3, std::int_least16_t>,
 			py::is_operator())
 		.def("__imod__", vector_imod<bl::offset3, bl::offset3>,
 			py::is_operator())

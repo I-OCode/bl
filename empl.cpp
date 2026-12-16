@@ -106,7 +106,7 @@ bl::emplacement::emplacement(std::string_view src) {
 
 		block info{};
 		info.name = decode_block_name(encoded_name.data());
-		info.pos = encoded.read<4>().value();
+		info.pos = vec3(encoded.read<4>().value());
 
 		auto blk_traits{traits(info.name)};
 
@@ -118,13 +118,16 @@ bl::emplacement::emplacement(std::string_view src) {
 		// `A3` is left in the stream, which is enough to read the `A`
 		// and decode it into a rotation. This results in the default
 		// rotation (`A`) being used, which is correct. Then...
-		info.rot = encoded.read_single().value_or(rotation().encode());
+		info.rot = rotation(
+			encoded.read_single().value_or(rotation().encode())
+		);
 
 		// ...the encoded color could not be read because only `3` is
 		// left in the `encoded` stream, which is not enough for a
 		// complete encoded color. This results in a default color being
 		// used instead, which is correct. Then...
-		info.color = encoded.read<4>().value_or(vec3(255).encode());
+		info.color
+			= vec3(encoded.read<4>().value_or(vec3(255).encode()));
 
 		auto default_encoded_mat{traits(material::eDefault).encoded};
 

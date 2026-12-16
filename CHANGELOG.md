@@ -8,6 +8,7 @@
 - Added `std::tuple` and `std::array` constructors for vectors.
 - Added `r`, `g`, and `b` members to `bl::double3`.
 - Added arithmetic operator overloads for vectors.
+- Made decoding constructors of `bl::vec3` and `bl::rotation` `explicit`.
 
 ## 0.10.1
 
