@@ -1703,10 +1703,6 @@ void bl::emplacement::voxelize(
 	double3 a, double3 b, double3 c,
 	std::invocable<vec3 const&, double3 const&> auto&& fn
 ) {
-	// The idea is to loop through each voxel (block) in the bounding box of
-	// the triangle and run a triangle-box intersection test, using the
-	// separating axis theorem. If the test succeeds then place the block.
-
 	constexpr auto inf{std::numeric_limits<double>::infinity()};
 
 	auto dot([](double3 l, double3 r) {
@@ -1737,9 +1733,9 @@ void bl::emplacement::voxelize(
 		return std::pair(min, max);
 	});
 
-	auto get_interval_vox([&](vec3 p, double3 axis) {
+	auto get_interval_vox([&](vec3 p, offset3 s, double3 axis) {
 		auto i{double3(p.x, p.y, p.z)};
-		auto a{i + 1};
+		auto a{i + double3(s.x, s.y, s.z)};
 
 		double min{+inf};
 		double max{-inf};
@@ -1758,8 +1754,8 @@ void bl::emplacement::voxelize(
 		return std::pair(min, max);
 	});
 
-	auto overlap_on_axis([&](vec3 p, double3 axis) {
-		auto [a_min, a_max]{get_interval_vox(p, axis)};
+	auto overlap_on_axis([&](vec3 p, offset3 s, double3 axis) {
+		auto [a_min, a_max]{get_interval_vox(p, s, axis)};
 		auto [b_min, b_max]{get_interval_tri(axis)};
 		return b_min <= a_max && a_min <= b_max;
 	});
@@ -1779,9 +1775,9 @@ void bl::emplacement::voxelize(
 	};
 
 	// https://github.com/gszauer/GamePhysicsCookbook/blob/master/Code/Geometry3D.cpp#L1004
-	auto test([&](vec3 p) {
+	auto test([&](vec3 p, offset3 s) {
 		for (auto axis: axes) {
-			if (!overlap_on_axis(p, axis)) { return false; }
+			if (!overlap_on_axis(p, s, axis)) { return false; }
 		}
 
 		return true;
@@ -1809,12 +1805,38 @@ void bl::emplacement::voxelize(
 		return double3(u, v, w);
 	});
 
-	auto doit([&](std::uint8_t x, std::uint8_t y, std::uint8_t z) {
-		vec3 p{x, y, z};
-		auto pv{double3(x, y, z)};
-		double3 p_proj{pv - dot(pv - a, tri_norm) * tri_norm};
+	// The naive approach would be to loop through all voxels in the
+	// bounding box and do the intersection test. A better approach would be
+	// to do divide-and-conquer where we recursively split the bounding box
+	// into 8 octants. If an octant doesn't intersect with the triangle then
+	// stop right there. If it does intersect then keep dividing. Then
+	// finally stop once the octant is as big as one block.
 
-		if (test(p)) { fn(p, barycentric(p_proj)); }
+	auto doit([&](auto&& self, vec3 p, offset3 s) {
+		s.x = std::max(s.x, std::int_least16_t(1));
+		s.y = std::max(s.y, std::int_least16_t(1));
+		s.z = std::max(s.z, std::int_least16_t(1));
+
+		if (!test(p, s)) { return; }
+
+		if (s == 1) {
+			auto pv{double3(p.x, p.y, p.z)};
+			double3 p_proj{pv - dot(pv - a, tri_norm) * tri_norm};
+			fn(p, barycentric(p_proj));
+			return;
+		}
+
+		auto f{s / 2};	   // `floor(s / 2)`.
+		auto g{f + s % 2}; // `ceil(s / 2)`.
+
+		self(self, p + vec3(0, 0, 0), offset3(f.x, f.y, f.z));
+		self(self, p + vec3(0, 0, f.z), offset3(f.x, f.y, g.z));
+		self(self, p + vec3(0, f.y, 0), offset3(f.x, g.y, f.z));
+		self(self, p + vec3(0, f.y, f.z), offset3(f.x, g.y, g.z));
+		self(self, p + vec3(f.x, 0, 0), offset3(g.x, f.y, f.z));
+		self(self, p + vec3(f.x, 0, f.z), offset3(g.x, f.y, g.z));
+		self(self, p + vec3(f.x, f.y, 0), offset3(g.x, g.y, f.z));
+		self(self, p + vec3(f.x, f.y, f.z), offset3(g.x, g.y, g.z));
 	});
 
 	auto min{vec3(
@@ -1829,13 +1851,8 @@ void bl::emplacement::voxelize(
 		std::ceil(std::max({a.z, b.z, c.z}))
 	)};
 
-	for (std::uint8_t x{min.x}; x < max.x; ++x) {
-		for (std::uint8_t y{min.y}; y < max.y; ++y) {
-			for (std::uint8_t z{min.z}; z < max.z; ++z) {
-				doit(x, y, z);
-			}
-		}
-	}
+	auto diff{offset3(max.x, max.y, max.z) - offset3(min.x, min.y, min.z)};
+	doit(doit, min, diff + 1);
 }
 
 #ifdef BL_FORMATTER_SPECIALIZATIONS
