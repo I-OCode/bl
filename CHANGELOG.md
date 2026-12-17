@@ -1,69 +1,109 @@
+<!-- markdownlint-disable MD024 -->
+
 # Changelog
 
-## 0.11.0
+## [Unreleased]
 
-- Removed `bl::selection::wires`.
-- Added the `bl::selection::clear()` method.
-- Added triangle voxelization (`bl::emplacement::voxelize()`).
-- Added `std::tuple` and `std::array` constructors for vectors.
-- Added `r`, `g`, and `b` members to `bl::double3`.
-- Added arithmetic operator overloads for vectors.
+### Added
+
+- The `bl::selection::clear()` method, which removes all blocks in the
+  selection.
+- Triangle voxelization (`bl::emplacement::voxelize()` method).
+- `std::tuple` and `std::array` constructors for vectors.
+- `r`, `g`, and `b` members to `bl::double3`.
+- Arithmetic operator overloads for vectors.
+
+### Changed
+
 - Made decoding constructors of `bl::vec3` and `bl::rotation` `explicit`.
 
-## 0.10.1
+### Removed
 
-Small fixes to make the code compile on MSVC (again).
+- Removed the `bl::selection::wires` member as I didn't see any usefulness in
+  it.
 
-## 0.10.0
+## [0.10.1] - 2026/12/09
 
-- Removed the following things:
-  - `bl::major`
-  - `bl::minor`
-  - `bl::patch`
-  - `bl::text_cfg`
+### Fixed
+
+- Small fixes to make the code compile on MSVC (again).
+
+## [0.10.0] - 2026/12/08
+
+### Added
+
+- `BL_SYNTH` CMake option
+- `BL_MAJOR` macro
+- `BL_MINOR` macro
+- `BL_PATCH` macro
+- `BL_VERSION` macro
+- `bl::offset3` class
+- `bl::block_name_traits::off`
+- `bl::emplacement::merge()`
+- `bl::emplacement::synth()`
+- `bl::selection` class
+- `bl::selection::select()`
+- `bl::selection::transform()`
+- `bl::selection::basic_region()`
+- `bl::selection::basic_center()`
+- `bl::selection::basic_bounds()`
+- `bl::selection::inclusive_region()`
+- `bl::selection::exclusive_region()`
+- `bl::selection::center()`
+- `bl::selection::bounds()`
+- `bl::selection::move()`
+- `bl::selection::rotate()`
+- `bl::selection::basic_pack()`
+- `bl::rotate()`
+
+### Changed
+
 - Switched `bl::emplacement::remove()` and `bl::emplacement::disconnect()` to
   return `bool`s.
-- Added the following things:
-  - `BL_SYNTH` CMake option
-  - `BL_MAJOR` macro
-  - `BL_MINOR` macro
-  - `BL_PATCH` macro
-  - `BL_VERSION` macro
-  - `bl::offset3` class
-  - `bl::block_name_traits::off`
-  - `bl::emplacement::merge()`
-  - `bl::emplacement::synth()`
-  - `bl::selection` class
-  - `bl::selection::select()`
-  - `bl::selection::transform()`
-  - `bl::selection::basic_region()`
-  - `bl::selection::basic_center()`
-  - `bl::selection::basic_bounds()`
-  - `bl::selection::inclusive_region()`
-  - `bl::selection::exclusive_region()`
-  - `bl::selection::center()`
-  - `bl::selection::bounds()`
-  - `bl::selection::move()`
-  - `bl::selection::rotate()`
-  - `bl::selection::basic_pack()`
-  - `bl::rotate()`
-- Fixed handling of semicolons and backticks in block values.
 - Made savestring parser and encoder more permissive with wires; wires that
   reference non-existent blocks will not cause an error.
+
+### Removed
+
+- `bl::major`
+- `bl::minor`
+- `bl::patch`
+- `bl::text_cfg`
+
+### Fixed
+
+- Fixed handling of semicolons and backticks in block values.
 - Several `_cfg` class constructors no longer cause demons to fly out of your
   nose when given truncated data.
 - Fixed savestring parser not working on activated blocks with incoming wires.
 
-## 0.9.1
+## [0.9.1] - 2026/11/16
 
-Small fixes to make the code compile on MSVC.
+### Fixed
 
-## 0.9.0
+- Small fixes to make the code compile on MSVC.
 
-- Added Python packaging support.
-- Added the `BL_FORMATTER_SPECIALIZATIONS` option. Defining this macro enables
-  basic `std::formatter` specializations for `bl::vec3`, `bl::rotation`, and
+## [0.9.0] - 2026/11/15
+
+### Added
+
+- Python packaging support.
+- The `bl::double3` class, which is a basic 3D vector.
+- The `BL_FORMATTER_SPECIALIZATIONS` option. Defining this macro enables basic
+  `std::formatter` specializations for `bl::vec3`, `bl::rotation`, and
   `bl::double3`.
+- `eSynchronous_Randomizer` and `ePrecise_Randomizer` to `bl::block_name`.
+- Added the `bl::traits()` function for retrieving the traits of any
+  enumeration.
+- Made `bl::kill_module_cfg` and `bl::player_detector_cfg` work with decimal
+  numbers.
+- Added the `BL_FORMATTER_SPECIALIZATIONS` CMake option, which is just a
+  shorthand for defining the `BL_FORMATTER_SPECIALIZATIONS` macro.
+- Added the `bl::bl` CMake alias target.
+- Added `__repr__` to all classes in the Python bindings.
+
+### Changed
+
 - Switched `bl::cake` to be an array and not a namespace.
 - Renamed the following things in `bl::block_name`:
   - `e_unknown_188_` -> `eBeam_1x2`
@@ -73,10 +113,6 @@ Small fixes to make the code compile on MSVC.
   - `e_unknown_192_` -> `eBeam_1x8`
   - `e8_Bit_Randomizer` -> `e8_Bit_Synchronous_Randomizer`
   - `ePrecise_Randomizer` -> `ePrecise_Synchronous_Randomizer`
-- Added `eSynchronous_Randomizer` and `ePrecise_Randomizer` to `bl::block_name`.
-- Removed the `<`, `<=`, `>`, and `>=` operators from `bl::vec3` and
-  `bl::rotation`.
-- Added the `bl::double3` class, which is a basic 3D vector.
 - Switched the following things to be a `bl::double3`:
   - `bl::teleport_module_cfg::tp_offset`
   - `bl::kill_module_cfg::detection_size`
@@ -85,39 +121,48 @@ Small fixes to make the code compile on MSVC.
   - `bl::player_detector_cfg::detection_size`
   - `bl::player_detector_cfg::shape_orientation`
   - `bl::player_detector_cfg::shape_offset`
-- Added the `bl::traits()` function for retrieving the traits of any
-  enumeration.
 - In `bl::con::eCounter` and `bl::con::e8_Bit_Shifter_Counter`, collapsed `q0`,
   `q1`, `q2`, and so on into a single string named `q`.
-- Fixed the following things:
-  - `bl::kill_module_cfg` not working
-  - `bl::player_detector_cfg` not working
-  - `bl::block_placer_cfg` not working with `Erreur` blocks
-  - `bl::teleport_module_cfg` not working
-- Made `bl::kill_module_cfg` and `bl::player_detector_cfg` work with decimal
-  numbers.
-- Added the `BL_FORMATTER_SPECIALIZATIONS` CMake option, which is just a
-  shorthand for defining the `BL_FORMATTER_SPECIALIZATIONS` macro.
-- Added the `bl::bl` CMake alias target.
+
+### Removed
+
+- Removed the `<`, `<=`, `>`, and `>=` operators from `bl::vec3` and
+  `bl::rotation`.
+
+### Fixed
+
+- `bl::kill_module_cfg` not working
+- `bl::player_detector_cfg` not working
+- `bl::block_placer_cfg` not working with `Erreur` blocks
+- `bl::teleport_module_cfg` not working
 - Fixed mutable class members not working in the Python bindings.
 - Fixed the equality operator not working in the Python bindings.
-- Added `__repr__` to all classes in the Python bindings.
 
-## 0.8.2
+## [0.8.2] - 2026/07/07
 
-Fixed a bug that caused the savestring parser to fail on signs containing `=`s
-or `^`s. This happened because if you have a savestring like `t$BwfA/a/=123`,
-the parser thought that the `=123` part was supposed to be a world ID and not
-part of the value. To fix this, the parser was simply tweaked to ignore escaped
-`=`s or `^`s.
+### Fixed
 
-## 0.8.1
+- Fixed a bug that caused the savestring parser to fail on signs containing `=`s
+  or `^`s. This happened because if you have a savestring like `t$BwfA/a/=123`,
+  the parser thought that the `=123` part was supposed to be a world ID and not
+  part of the value. To fix this, the parser was simply tweaked to ignore
+  escaped `=`s or `^`s.
 
-Did some small tweaks that didn't affect the public API.
+## [0.8.1] - 2026/07/03
 
-## 0.8.0
+### Added
 
-- **Added Python bindings!** :D
+- Nothing significant.
+
+## [0.8.0] - 2026/07/02
+
+### Added
+
+- Python bindings.
+- A constructor to `bl::text_cfg`.
+
+### Changed
+
 - Renamed the following things:
   - `bl::block_type` -> `bl::block_name`
   - `bl::block_type_from_encoded_name()` -> `bl::decode_block_name()`
@@ -134,75 +179,119 @@ Did some small tweaks that didn't affect the public API.
   in the future.
 - Changed `bl::vec3::vec3(std::span<char const, 4>)` to
   `bl::vec3::vec3(std::array<char, 4>)`.
-- Added a constructor to `bl::text_cfg`.
+
+### Fixed
+
 - Fixed a bug where the contents of value fields with extended field lengths
   were not saved.
 
-## 0.7.1
+## [0.7.1] - 2026/06/08
 
-Fixed `bl::emplacement::save()` not saving wires correctly. This bug was
-probably in every version of bl until this.
+### Fixed
 
-## 0.7.0
+- `bl::emplacement::save()` not saving wires correctly. This bug was probably in
+  every version of bl until this.
 
-- Added `operator==()` to all classes that didn't have it already.
-- Added `std::hash` specializations for `bl::vec3`, `bl::rotation`, and
+## [0.7.0] - 2026/06/07
+
+### Added
+
+- `operator==()` to all classes that didn't have it already.
+- `std::hash` specializations for `bl::vec3`, `bl::rotation`, and
   `bl::unique_id`.
+
+### Changed
+
 - Switched `bl::eeprom_cfg`, `bl::eeprom16_cfg`, and `bl::emplacement` to use
   `std::unordered_map`s instead of `std::map`s.
 
-## 0.6.1
+## [0.6.1] - 2026/06/02
 
-- Removed the `bl::emplacement::connect(bl::block_wire&&)` overload.
+### Changed
+
 - Made the `place()`, `connect()`, `remove()`, `disconnect()`, and `clear()`
   methods of `bl::emplacement` inline.
 
-This was a patch version bump because the changes were backward-compatible and
-no new functionality was added.
+### Removed
 
-## 0.6.0
+- The `bl::emplacement::connect(bl::block_wire&&)` overload.
+
+## [0.6.0] - 2026/06/02
+
+### Changed
 
 - Tweaked the `detection_size` default member initializer of
   `bl::kill_module_cfg` and `bl::player_detector_cfg` to be
   `{15.0, 15.0, 15.0}`.
 - Tweaked the `mat` and `color` default member initializers of `bl::block` to be
   `bl::material::eDefault` and `bl::vec3(255)` respectively.
-- Tweaked `DOCS.md`.
 
-## 0.5.0
+## [0.5.0] - 2026/06/01
 
-- Removed `bl::encode_bl72()`, `bl::decode_bl72()`, `bl::encode_field_len()`,
-  and `bl::decode_field_len()`.
+### Removed
+
+- `bl::encode_bl72()`, `bl::decode_bl72()`, `bl::encode_field_len()`, and
+  `bl::decode_field_len()`.
+
+### Fixed
+
 - Fixed extended value field lengths. Previously I thought there was a `#` in
   the charset used for extended value field lengths but no such `#` is actually
   used in the game.
-- More work done on `DOCS.md`.
 
-## 0.4.0
+## [0.4.0] - 2026/05/28
 
-- Changed `bl::con::eAND_Gate`'s members to lowercase.
-- Added the connectors of 9 more blocks to `bl::con`.
-- More work on the docs.
+### Added
 
-## 0.3.0
+- The connectors of 9 more blocks to `bl::con`.
 
-- Made the code in `cfg.cpp` a little less crap.
-- Added constructor to `bl::rotation`.
-- Got a start on the `DOCS.md` file.
+### Changed
 
-## 0.2.1
+- Made `bl::con::eAND_Gate`'s members lowercase.
 
-fix
+## [0.3.0] - 2026/05/27
 
-Okay but seriously, there was a bug in the savestring decoder where the `;`
-block terminator was put in the `blk` stream which is wrong. Versions <=0.2.0
-were affected with the bug.
+### Added
 
-## 0.2.0
+- A constructor to `bl::rotation`.
 
-- Added the `8 Bit Shift Register` block to `bl::block_type`.
-- Added the changelog that you are reading right now.
+## [0.2.1] - 2026/05/26
 
-## 0.1.0
+### Fixed
 
-Initial commit.
+- fix
+- Okay but seriously, there was a bug in the savestring decoder where the `;`
+  block terminator was put in the `blk` stream which is wrong. Versions <=0.2.0
+  were affected with the bug.
+
+## [0.2.0] - 2026/05/26
+
+### Added
+
+- A `8 Bit Shift Register` block to `bl::block_type`.
+- The changelog that you are reading right now.
+
+## [0.1.0] - 2026/05/26
+
+### Added
+
+- Everything.
+
+[unreleased]: https://github.com/I-OCode/bl/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/I-OCode/bl/compare/v0.10.0....v0.10.1
+[0.10.0]: https://github.com/I-OCode/bl/compare/v0.9.1...v0.10.0
+[0.9.1]: https://github.com/I-OCode/bl/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/I-OCode/bl/compare/v0.8.2...v0.9.0
+[0.8.2]: https://github.com/I-OCode/bl/compare/v0.8.1...v0.8.2
+[0.8.1]: https://github.com/I-OCode/bl/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/I-OCode/bl/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/I-OCode/bl/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/I-OCode/bl/compare/v0.6.1...v0.7.0
+[0.6.1]: https://github.com/I-OCode/bl/compare/v0.6.0...v0.6.1
+[0.6.0]: https://github.com/I-OCode/bl/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/I-OCode/bl/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/I-OCode/bl/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/I-OCode/bl/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/I-OCode/bl/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/I-OCode/bl/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/I-OCode/bl/releases/tag/v0.1.0
