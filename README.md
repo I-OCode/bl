@@ -123,8 +123,7 @@ unsigned 8-bit integer components. `rotation`s are intrinsic Tait–Bryan angles
 `vec3`, `rotation`, `offset3` (used later on), and `double3` (used later on) are
 all basic 3D vectors. Vector arithmetic is supported. In Python, doing division
 on integer vectors produces a `double3`. `//` and `%` behave in the Python
-style. However, you cannot do `/=` on integer vectors. Overflow or division by
-zero causes an error.
+style. Overflow or division by zero causes an error.
 
 ### Wires and other stuff
 
