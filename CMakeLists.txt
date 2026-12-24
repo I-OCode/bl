@@ -13,12 +13,13 @@ option(BL_SYNTH "Enable support for Verilog/SystemVerilog synthesis" OFF)
 
 if(SKBUILD)
   set(BL_PYTHON_BINDINGS ON)
+  set(BL_FORMATTER_SPECIALIZATIONS OFF)
   set(BL_SYNTH ON)
 endif()
 
 include(FetchContent)
 
-add_library(bl STATIC)
+add_library(bl)
 add_library(bl::bl ALIAS bl)
 
 target_sources(
@@ -88,7 +89,7 @@ if(BL_PYTHON_BINDINGS)
   FetchContent_Declare(
     pybind11
     GIT_REPOSITORY https://github.com/pybind/pybind11
-    GIT_TAG e45add4)
+    GIT_TAG 5017533)
 
   set(PYBIND11_FINDPYTHON ON)
   if(SKBUILD_SABI_COMPONENT)

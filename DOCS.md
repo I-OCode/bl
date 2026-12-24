@@ -1,7 +1,7 @@
 # Docs
 
-Note: As I said in the README file, all of this was reverse-engineered by one
-guy in his basement.
+Note: As noted in the README file, all of this was reverse-engineered by one guy
+in his basement.
 
 ## Savestring format
 
@@ -23,9 +23,9 @@ see this term being used in the source code.
 
 ### Encoded names
 
-Encoded names are literally the encoded version of a block name. You can find a
-big list of all the encoded names in the `block_name_db.txt` file. Here's a
-sample line from the file:
+Encoded names are literally the encoded form of a block name. You can find a big
+list of all the encoded names in the `block_name_db.txt` file. Here's a sample
+line from the file:
 
 ```text
 X(Block, "Block", "G", 43, offset3(), F)
@@ -65,21 +65,59 @@ There're probably more though. Also, I don't know what the encoded names of
 these restricted blocks are, because well, you can't place them.
 
 Restricted blocks have the name `e_unknown_XXX_` in `bl::block_name`, where
-`XXX` is their block ID. The reason why I didn't use names like `eLoki_Spawner`
-or `eJunction_Block` is that I have no idea which restricted block corresponds
-to which block ID. Technically the enumerator values don't strictly have to
-correspond to block IDs, but I wanted to be consistent.
+`XXX` is their block ID. The reason why names like `eLoki_Spawner` or
+`eJunction_Block` are not used is that I don't know which restricted block
+corresponds to which block ID. Technically the enumerator values don't strictly
+have to correspond to block IDs, but I wanted to be consistent.
 
 Some blocks, specifically beams (`Beam 1x2`, `Beam 1x3`, etc.) have control
 characters (`\x02`, `\x03`, etc.) as their encoded names. This unfortunately
 means that you cannot encode/decode these blocks on some systems.
 
-### Encoded positions, colors, and rotations
+### Encoded positions and colors
 
-The trouble is that I kind of forgot/don't fully understand how the encoding
-format for these things work so yeah, just go to `bl.cpp` and look at the code
-for encoding and decoding `bl::vec3` and `bl::rotation`. The code works, okay,
-and that's what matters.
+Encoded positions are just numbers encoded according to a character set. The
+character set is:
+
+```text
+ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789#$
+```
+
+Thus `0` is `A` and `63` is `$`. This is called the *BL64* character set (by
+me). It's basically Base64 but with `#$` instead of `+/`. This means that the
+BL64 charset can encode a 6-bit number.
+
+Positions are composed of 3 numbers, each of which can be from 0 to 255; a 8-bit
+number. To create an encoded position, all you have to do is bit-pack these 3
+8-bit numbers like this:
+
+```text
+MSB|zzzzzzzzyyyyyyyyxxxxxxxx|LSB
+```
+
+Then simply encode each 6-bit chunk according to BL64, just like what you'd do
+in Base64 encoding:
+
+```text
+MSB|zzzzzz zzyyyy yyyyxx xxxxxx|LSB
+```
+
+The first character in the encoded position is `xxxxxx`. The second character is
+`yyyyxx`, and so on.
+
+Colors are encoded in the same way.
+
+### Encoded rotations
+
+Encoded rotations are just numbers encoded according to the BL64 charset.
+
+Rotations are composed of 3 numbers, each of which can be `0`, `1`, `2`, or `3`;
+a 2-bit number. To create an encoded rotation, all you have to do is bit-pack
+these 3 2-bit numbers like this and then encode it according to the charset:
+
+```text
+MSB|zzyyxx|LSB
+```
 
 ### Encoded materials
 
@@ -144,7 +182,7 @@ begin with the `=` character, like so:
 
 The `=1` part is the world ID.
 
-But now let's get to activated-ness. As I mentioned earlier, some blocks like
+But now let's get to activated-ness. As mentioned earlier, some blocks like
 levers and toggle buttons do not use values to represent their on/off state.
 Instead they use activated-ness, which is a boolean mechanism designed
 specifically for this purpose. How is it encoded? Well, to signal that a block
@@ -168,9 +206,9 @@ dst-con dst-world-id "_" src-con src-world-id
 This wire data comes after `value` or `basic-encoding` like world IDs. Wire data
 and world IDs cannot both be specified, but this is fine, because wire data is a
 superset of world IDs. This is because "incoming wires" *means* that its
-destination is the current block, meaning that the "destination world ID" I told
-you about in the first incoming wire is just the world ID of the current block,
-making it equivalent to the world ID you'd find after `=`.
+destination is the current block, meaning that the "destination world ID"
+mentioned previously in the first incoming wire is just the world ID of the
+current block, making it equivalent to the world ID you'd find after `=`.
 
 Each of the rest of the incoming wires are in this format:
 
@@ -230,10 +268,10 @@ arbitrary text like HTTP transmitters, you can type `/=` or `/^` and the game
 will treat each of them as being 2 characters long. But when the game loads the
 block, it will remove the `/`s in the `/=`s and `/^`s because it thinks that
 it's a value escape. Therefore you have a buggy configuration where the field
-length is longer than the actual field content. Just like the previous quirk I
-mentioned, this causes the game to read data further than the field and into the
-rest of the value. But again, unfortunately, the game does not go further than
-the end of the value.
+length is longer than the actual field content. Just like the previous quirk,
+this causes the game to read data further than the field and into the rest of
+the value. But again, unfortunately, the game does not go further than the end
+of the value.
 
 Anyways, it's over. Right? No. There's still a special case where `len-min-one`
 is too big to fit in the BL82 character set. What to do then? Well, this

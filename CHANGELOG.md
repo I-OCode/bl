@@ -1,4 +1,4 @@
-<!-- markdownlint-disable MD024 -->
+<!-- markdownlint-configure-file {"MD024": {"siblings_only": true}} -->
 
 # Changelog
 
@@ -9,7 +9,7 @@
 - The `bl::selection::clear()` method, which removes all blocks in the
   selection.
 - Triangle voxelization (`bl::emplacement::voxelize()` method).
-- `std::tuple` and `std::array` constructors for vectors.
+- `std::tuple` and `std::array` conversions for vectors.
 - `r`, `g`, and `b` members to `bl::double3`.
 - Arithmetic operator overloads for vectors.
 

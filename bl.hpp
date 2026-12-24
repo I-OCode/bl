@@ -369,6 +369,19 @@ namespace bl {
 				&& this->z == v.z;
 		}
 
+		/// \brief Return the vector as a tuple.
+		/// \returns A tuple.
+		std::tuple<std::uint8_t, std::uint8_t, std::uint8_t>
+		tuple() const noexcept {
+			return {this->x, this->y, this->z};
+		}
+
+		/// \brief Return the vector as an array.
+		/// \returns An array.
+		std::array<std::uint8_t, 3> array() const noexcept {
+			return {this->x, this->y, this->z};
+		}
+
 		/// \brief Encode the vector.
 		/// \returns The encoded vector.
 		std::array<char, 4> encode() const;
@@ -424,6 +437,22 @@ namespace bl {
 		explicit rotation(char v);
 
 		bool operator==(rotation const&) const noexcept = default;
+
+		/// \brief Return the rotation as a tuple.
+		/// \returns A tuple.
+		std::tuple<
+			std::uint_least8_t, std::uint_least8_t,
+			std::uint_least8_t
+		>
+		tuple() const noexcept {
+			return {this->x, this->y, this->z};
+		}
+
+		/// \brief Return the rotation as an array.
+		/// \returns An array.
+		std::array<std::uint_least8_t, 3> array() const noexcept {
+			return {this->x, this->y, this->z};
+		}
 
 		/// \brief Encode the rotation.
 		/// \returns The encoded rotation.
@@ -488,6 +517,18 @@ namespace bl {
 				&& this->y == v.y
 				&& this->z == v.z;
 		}
+
+		/// \brief Return the vector as a tuple.
+		/// \returns A tuple.
+		std::tuple<double, double, double> tuple() const noexcept {
+			return {this->x, this->y, this->z};
+		}
+
+		/// \brief Return the vector as an array.
+		/// \returns An array.
+		std::array<double, 3> array() const noexcept {
+			return {this->x, this->y, this->z};
+		}
 	};
 
 	/// \brief
@@ -529,6 +570,27 @@ namespace bl {
 		offset3(std::int_least16_t v) noexcept: offset3(v, v, v) {}
 
 		bool operator==(offset3 const&) const noexcept = default;
+
+		/// \brief Return the vector as a tuple.
+		/// \returns A tuple.
+		std::tuple<
+			std::int_least16_t, std::int_least16_t,
+			std::int_least16_t
+		>
+		tuple() const noexcept {
+			return {this->x, this->y, this->z};
+		}
+
+		/// \brief Return the vector as an array.
+		/// \returns An array.
+		std::array<std::int_least16_t, 3> array() const noexcept {
+			return {this->x, this->y, this->z};
+		}
+
+		/// \brief Rotate the vector about (0, 0, 0).
+		/// \param[in] o A rotation offset.
+		/// \returns A new vector.
+		offset3 rotate(offset3 o) const noexcept;
 	};
 
 	// Implementation detail namespace. Not part of the public API so the
@@ -1113,6 +1175,7 @@ namespace bl {
 		std::string to_value() const;
 	};
 
+	/// \brief Configuration for `Buzzer`s.
 	class buzzer_cfg {
 	public:
 		std::uint8_t pitch{6};
@@ -1411,21 +1474,6 @@ namespace bl {
 			std::function<void(std::string_view)> read_stderr
 			= nullptr,
 			bool fsm = true, bool share = true);
-
-		/// \brief
-		///  Voxelize a triangle into blocks. This function doesn't
-		///  actually place any blocks; that task is delegated to an
-		///  user-provided function. The function is called with a block
-		///  position and barycentric coordinates.
-		/// \param[in] a A vertex.
-		/// \param[in] b A vertex.
-		/// \param[in] c A vertex.
-		/// \param[in] fn
-		///  A function accepting a `bl::vec3` and `bl::double3`.
-		void voxelize(
-			double3 a, double3 b, double3 c,
-			std::invocable<vec3 const&, double3 const&> auto&& fn
-		);
 	};
 
 	/// \brief
@@ -1692,14 +1740,22 @@ namespace bl {
 	/// \returns An unsigned integer.
 	std::uint8_t decode_bl82(char v);
 
-	/// \brief Rotate a 3D position about (0, 0, 0).
-	/// \param[in] p A position.
-	/// \param[in] o A rotation offset.
-	/// \returns A position.
-	offset3 rotate(offset3 p, offset3 o) noexcept;
+	/// \brief
+	///  Voxelize a triangle into blocks. This function doesn't actually
+	///  place any blocks; that task is delegated to an user-provided
+	///  function. The function is called with a block position and
+	///  barycentric coordinates.
+	/// \param[in] a A vertex.
+	/// \param[in] b A vertex.
+	/// \param[in] c A vertex.
+	/// \param[in] fn A function accepting a `bl::vec3` and `bl::double3`.
+	void voxelize(
+		double3 a, double3 b, double3 c,
+		std::invocable<vec3 const&, double3 const&> auto&& fn
+	);
 }
 
-void bl::emplacement::voxelize(
+void bl::voxelize(
 	double3 a, double3 b, double3 c,
 	std::invocable<vec3 const&, double3 const&> auto&& fn
 ) {
@@ -1734,8 +1790,8 @@ void bl::emplacement::voxelize(
 	});
 
 	auto get_interval_vox([&](vec3 p, offset3 s, double3 axis) {
-		auto i{double3(p.x, p.y, p.z)};
-		auto a{i + double3(s.x, s.y, s.z)};
+		double3 i{p.tuple()};
+		auto a{i + double3(s.tuple())};
 
 		double min{+inf};
 		double max{-inf};
@@ -1813,14 +1869,14 @@ void bl::emplacement::voxelize(
 	// finally stop once the octant is as big as one block.
 
 	auto doit([&](auto&& self, vec3 p, offset3 s) {
-		s.x = std::max(s.x, std::int_least16_t(1));
-		s.y = std::max(s.y, std::int_least16_t(1));
-		s.z = std::max(s.z, std::int_least16_t(1));
+		s.x = std::max(s.x, offset3(1).x);
+		s.y = std::max(s.y, offset3(1).y);
+		s.z = std::max(s.z, offset3(1).z);
 
 		if (!test(p, s)) { return; }
 
 		if (s == 1) {
-			auto pv{double3(p.x, p.y, p.z)};
+			double3 pv{p.tuple()};
 			double3 p_proj{pv - dot(pv - a, tri_norm) * tri_norm};
 			fn(p, barycentric(p_proj));
 			return;
@@ -1851,8 +1907,7 @@ void bl::emplacement::voxelize(
 		std::ceil(std::max({a.z, b.z, c.z}))
 	)};
 
-	auto diff{offset3(max.x, max.y, max.z) - offset3(min.x, min.y, min.z)};
-	doit(doit, min, diff + 1);
+	doit(doit, min, offset3(max.tuple()) - offset3(min.tuple()) + 1);
 }
 
 #ifdef BL_FORMATTER_SPECIALIZATIONS

@@ -507,12 +507,32 @@ void bl::emplacement::synth(
 	std::vector full_cmd{cmd};
 	full_cmd.push_back(arg);
 
+	// tiny-process-library makes a separate thread for polling the output
+	// of the process, and it calls the `read_stdout` and `read_stderr`
+	// functions from this separate thread. However calling user code from a
+	// separate thread may cause deadlocks (especially in Python) so we have
+	// a producer-consumer setup where the producer (in the separate thread)
+	// passes output to the consumer (current thread), which then actually
+	// calls the user code.
+
+	enum class chunk_type { stop, to_stdout, to_stderr };
+
+	// `chunk` is a chunk of output from the process.
+	std::pair<std::string_view, chunk_type> chunk{};
+	std::binary_semaphore chunk_empty{1};
+	std::binary_semaphore chunk_full{0};
+
 	std::function<void(char const*, std::size_t)> read_stdout2{};
 	if (read_stdout == nullptr) {
 		read_stdout2 = nullptr;
 	} else {
 		read_stdout2 = [&](char const* s, std::size_t l) {
-			read_stdout({s, l});
+			chunk_empty.acquire();
+			chunk = {
+				{s, l},
+				chunk_type::to_stdout
+			};
+			chunk_full.release();
 		};
 	}
 
@@ -521,15 +541,42 @@ void bl::emplacement::synth(
 		read_stderr2 = nullptr;
 	} else {
 		read_stderr2 = [&](char const* s, std::size_t l) {
-			read_stderr({s, l});
+			chunk_empty.acquire();
+			chunk = {
+				{s, l},
+				chunk_type::to_stderr
+			};
+			chunk_full.release();
 		};
 	}
 
 	TinyProcessLib::Process proc{full_cmd, "", read_stdout2, read_stderr2};
+	int status{};
 
-	if (int code = proc.get_exit_status(); code != 0) {
+	std::jthread stopper_thread{[&]() {
+		status = proc.get_exit_status();
+		chunk_empty.acquire();
+		chunk = {{}, chunk_type::stop};
+		chunk_full.release();
+	}};
+
+	for (;;) {
+		chunk_full.acquire();
+		auto [c, t]{chunk};
+		chunk_empty.release();
+
+		if (t == chunk_type::to_stdout) {
+			read_stdout(c);
+		} else if (t == chunk_type::to_stderr) {
+			read_stderr(c);
+		} else if (t == chunk_type::stop) {
+			break;
+		}
+	}
+
+	if (status != 0) {
 		throw std::runtime_error(
-			std::format("Yosys failed with exit code {}", code)
+			std::format("Yosys failed with exit code {}", status)
 		);
 	}
 

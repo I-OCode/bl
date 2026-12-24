@@ -460,8 +460,7 @@ bl::double3 bl::selection::basic_center() const noexcept {
 		auto it{this->e.blks.find(id)};
 		if (it == this->e.blks.cend()) { continue; }
 
-		vec3 p{it->second.pos};
-		sum += double3(p.x, p.y, p.z);
+		sum += double3(it->second.pos.tuple());
 		++s;
 	}
 
@@ -492,10 +491,8 @@ std::pair<bl::vec3, bl::vec3> bl::selection::basic_bounds() const noexcept {
 
 // Get the position of the opposite corner of a block.
 static bl::vec3 get_block_corner(bl::block const& blk) {
-	auto [x, y, z]{blk.rot};
-	auto o{bl::rotate(traits(blk.name).off, {x, y, z})};
-
-	return bl::vec3(blk.pos.x + o.x, blk.pos.y + o.y, blk.pos.z + o.z);
+	auto o{traits(blk.name).off.rotate(bl::offset3(blk.rot.tuple()))};
+	return bl::vec3((bl::offset3(blk.pos.tuple()) + o).tuple());
 }
 
 bl::selection bl::selection::inclusive_region(vec3 a, vec3 b) const {
@@ -541,7 +538,7 @@ bl::double3 bl::selection::center() const noexcept {
 		vec3 p{it->second.pos};
 		vec3 q{get_block_corner(it->second)};
 
-		sum += double3(p.x, p.y, p.z) + double3(q.x, q.y, q.z);
+		sum += double3(p.tuple()) + double3(q.tuple());
 		++s;
 	}
 
@@ -650,7 +647,7 @@ void bl::selection::rotate(offset3 o, vec3 a, vec3 b) const {
 bool bl::selection::basic_pack(vec3 a, vec3 b) const {
 	bool everything_fit{true};
 	auto [p, o]{simplify_region(a, b)};
-	auto reg_s{offset3(o.x, o.y, o.z) + 1};
+	auto reg_s{offset3(o.tuple()) + 1};
 	offset3 c{};
 	std::uint8_t height{};
 	std::uint8_t depth{};
@@ -677,7 +674,7 @@ bool bl::selection::basic_pack(vec3 a, vec3 b) const {
 			}
 		}
 
-		it->second.pos = vec3(p.x + c.x, p.y + c.y, p.z + c.z);
+		it->second.pos = p + vec3(c.tuple());
 		if (blk_o.x < 0) { it->second.pos.x -= blk_o.x; }
 		if (blk_o.y < 0) { it->second.pos.y -= blk_o.y; }
 		if (blk_o.z < 0) { it->second.pos.z -= blk_o.z; }

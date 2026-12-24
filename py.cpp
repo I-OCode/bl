@@ -2,10 +2,733 @@
 #include <format>
 #include <pybind11/functional.h>
 #include <pybind11/native_enum.h>
+#include <pybind11/operators.h>
 #include <pybind11/stl.h>
-#include <pybind11/stl_bind.h>
 
 namespace py = pybind11;
+using namespace py::literals;
+
+// Opposite of `std::scoped_lock`.
+template<class... types>
+class scoped_unlock {
+private:
+	std::tuple<types&...> mtxes;
+
+public:
+	scoped_unlock(types&... mtxes_): mtxes{std::tie(mtxes_...)} {
+		std::apply([](auto&... m) { (m.unlock(), ...); }, this->mtxes);
+	}
+
+	~scoped_unlock() {
+		std::apply([](auto&... m) { std::lock(m...); }, this->mtxes);
+	}
+};
+
+// Thread-safe wrapper for STL vectors. Note that this is non-owning.
+template<class type>
+class safe_vector {
+public:
+	type& v;
+	std::mutex& mtx;
+};
+
+template<class type>
+class safe_map {
+public:
+	type& v;
+	std::mutex& mtx;
+};
+
+// Thread-safe wrapper for `bl::emplacement`.
+class safe_emplacement: public bl::emplacement {
+public:
+	// Return thread-safe wrappers for the STL data structures. When an
+	// operation is performed on a data structure, its corresponding mutex
+	// is acquired.
+	auto get_blks() { return safe_map(this->blks, this->blks_mtx); }
+	auto get_wires() { return safe_map(this->wires, this->wires_mtx); }
+
+	void set_blks(std::unordered_map<bl::unique_id, bl::block> const& v) {
+		std::scoped_lock lk{this->blks_mtx};
+		this->blks = v;
+	}
+
+	void set_wires(std::map<bl::unique_id, bl::block_wire> const& v) {
+		std::scoped_lock lk{this->wires_mtx};
+		this->wires = v;
+	}
+
+	mutable std::mutex blks_mtx{};
+	mutable std::mutex wires_mtx{};
+
+	using emplacement::emplacement;
+	safe_emplacement(safe_emplacement const& e): emplacement(e) {}
+
+	bool operator==(safe_emplacement const& e) const {
+		// Self comparison check to avoid deadlock.
+		if (this == &e) { return true; }
+		std::scoped_lock lk{
+			this->blks_mtx, this->wires_mtx, e.blks_mtx, e.wires_mtx
+		};
+		return this->emplacement::operator==(e);
+	}
+
+	bl::unique_id place(bl::block const& blk) {
+		std::scoped_lock lk{this->blks_mtx};
+		return this->emplacement::place(blk);
+	}
+
+	bl::unique_id connect(bl::block_wire const& wire) {
+		std::scoped_lock lk{this->wires_mtx};
+		return this->emplacement::connect(wire);
+	}
+
+	bool remove(bl::unique_id const& blk) {
+		std::scoped_lock lk{this->blks_mtx};
+		return this->emplacement::remove(blk);
+	}
+
+	bool disconnect(bl::unique_id const& wire) {
+		std::scoped_lock lk{this->wires_mtx};
+		return this->emplacement::disconnect(wire);
+	}
+
+	void clear() {
+		std::scoped_lock lk{this->blks_mtx, this->wires_mtx};
+		this->emplacement::clear();
+	}
+
+	std::string save() {
+		std::scoped_lock lk{this->blks_mtx, this->wires_mtx};
+		return this->emplacement::save();
+	}
+
+	void merge(safe_emplacement& src) {
+		std::scoped_lock lk{
+			this->blks_mtx, this->wires_mtx, src.blks_mtx,
+			src.wires_mtx
+		};
+		this->emplacement::merge(src);
+	}
+
+	void
+	synth(std::vector<std::string> const& cmd,
+		std::function<void(std::string_view)> read_stdout = nullptr,
+		std::function<void(std::string_view)> read_stderr = nullptr,
+		bool fsm = true, bool share = true) {
+		std::function<void(std::string_view)> read_stdout2{};
+		if (read_stdout == nullptr) {
+			read_stdout2 = nullptr;
+		} else {
+			read_stdout2 = [&](std::string_view s) {
+				scoped_unlock unlk{
+					this->blks_mtx, this->wires_mtx
+				};
+				read_stdout(s);
+			};
+		}
+
+		std::function<void(std::string_view)> read_stderr2{};
+		if (read_stderr == nullptr) {
+			read_stderr2 = nullptr;
+		} else {
+			read_stderr2 = [&](std::string_view s) {
+				scoped_unlock unlk{
+					this->blks_mtx, this->wires_mtx
+				};
+				read_stderr(s);
+			};
+		}
+
+		std::scoped_lock lk{this->blks_mtx, this->wires_mtx};
+		this->emplacement::synth(
+			cmd, read_stdout2, read_stderr2, fsm, share
+		);
+	}
+};
+
+class safe_selection: public bl::selection {
+public:
+	auto& get_e() { return this->se; }
+	auto get_blks() { return safe_vector(this->blks, this->blks_mtx); }
+
+	void set_e(safe_emplacement const& v) {
+		std::scoped_lock lk{this->se.blks_mtx, this->se.wires_mtx};
+		this->e = v;
+	}
+
+	void set_blks(std::vector<bl::unique_id> const& v) {
+		std::scoped_lock lk{this->blks_mtx};
+		this->blks = v;
+	}
+
+	mutable std::mutex blks_mtx{};
+	safe_emplacement& se;
+
+	safe_selection(safe_emplacement& e_): selection(e_), se{e_} {}
+	safe_selection(
+		safe_emplacement& e_, std::vector<bl::unique_id> const& blks_
+	): selection(e_, blks_), se{e_} {}
+	safe_selection(safe_selection const& s): selection(s), se{s.se} {}
+
+	safe_selection
+	select(std::predicate<bl::block const&> auto&& pred) const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return {this->se, this->selection::select(pred).blks};
+	}
+
+	void transform(std::invocable<bl::block&> auto&& fn) const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		this->selection::transform(fn);
+	}
+
+	safe_selection basic_region(bl::vec3 a, bl::vec3 b) const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return {this->se, this->selection::basic_region(a, b).blks};
+	}
+
+	bl::double3 basic_center() const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return this->selection::basic_center();
+	}
+
+	std::pair<bl::vec3, bl::vec3> basic_bounds() const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return this->selection::basic_bounds();
+	}
+
+	safe_selection inclusive_region(bl::vec3 a, bl::vec3 b) const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return {this->se, this->selection::inclusive_region(a, b).blks};
+	}
+
+	safe_selection exclusive_region(bl::vec3 a, bl::vec3 b) const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return {this->se, this->selection::exclusive_region(a, b).blks};
+	}
+
+	bl::double3 center() const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return this->selection::center();
+	}
+
+	std::pair<bl::vec3, bl::vec3> bounds() const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return this->selection::bounds();
+	}
+
+	void clear() const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		this->selection::clear();
+	}
+
+	void move(bl::offset3 o) const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		this->selection::move(o);
+	}
+
+	void rotate(bl::offset3 o, bl::vec3 a = {}, bl::vec3 b = {255}) const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		this->selection::rotate(o, a, b);
+	}
+
+	bool basic_pack(bl::vec3 a = {}, bl::vec3 b = {255}) const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return this->selection::basic_pack(a, b);
+	}
+};
+
+class safe_eeprom_cfg: public bl::eeprom_cfg {
+public:
+	mutable std::mutex mem_mtx{};
+
+	auto get_mem() { return safe_map(this->mem, this->mem_mtx); }
+
+	void set_mem(std::unordered_map<std::uint8_t, std::uint8_t> const& v) {
+		std::scoped_lock lk{this->mem_mtx};
+		this->mem = v;
+	}
+
+	using eeprom_cfg::eeprom_cfg;
+	safe_eeprom_cfg(safe_eeprom_cfg const& c): eeprom_cfg(c) {}
+
+	bool operator==(safe_eeprom_cfg const& c) const {
+		if (this == &c) { return true; }
+		std::scoped_lock lk{this->mem_mtx, c.mem_mtx};
+		return this->eeprom_cfg::operator==(c);
+	}
+
+	std::string to_value() const {
+		std::scoped_lock lk{this->mem_mtx};
+		return this->eeprom_cfg::to_value();
+	}
+};
+
+class safe_eeprom16_cfg: public bl::eeprom16_cfg {
+public:
+	mutable std::mutex mem_mtx{};
+
+	auto get_mem() { return safe_map(this->mem, this->mem_mtx); }
+
+	void
+	set_mem(std::unordered_map<std::uint16_t, std::uint16_t> const& v) {
+		std::scoped_lock lk{this->mem_mtx};
+		this->mem = v;
+	}
+
+	using eeprom16_cfg::eeprom16_cfg;
+	safe_eeprom16_cfg(safe_eeprom16_cfg const& c): eeprom16_cfg(c) {}
+
+	bool operator==(safe_eeprom16_cfg const& c) const {
+		if (this == &c) { return true; }
+		std::scoped_lock lk{this->mem_mtx, c.mem_mtx};
+		return this->eeprom16_cfg::operator==(c);
+	}
+
+	std::string to_value() const {
+		std::scoped_lock lk{this->mem_mtx};
+		return this->eeprom16_cfg::to_value();
+	}
+};
+
+// Same as `pybind11::detail::keys_view`.
+class keys_view {
+public:
+	virtual std::size_t len() = 0;
+	virtual py::iterator iter() = 0;
+	virtual bool contains(py::handle const& k) = 0;
+	virtual ~keys_view() = default;
+};
+
+class values_view {
+public:
+	virtual std::size_t len() = 0;
+	virtual py::iterator iter() = 0;
+	virtual ~values_view() = default;
+};
+
+class items_view {
+public:
+	virtual std::size_t len() = 0;
+	virtual py::iterator iter() = 0;
+	virtual ~items_view() = default;
+};
+
+template<class iter>
+class iterator_access {
+public:
+	auto operator()(iter it) const { return *it; }
+};
+
+template<class iter>
+class iterator_key_access {
+public:
+	auto operator()(iter it) const { return (*it).first; }
+};
+
+template<class iter>
+class iterator_value_access {
+public:
+	auto operator()(iter it) const { return (*it).second; }
+};
+
+template<class iter, class access>
+class safe_iterator {
+public:
+	using iter_type = iter;
+	using access_type = access;
+
+	iter it;
+	iter end;
+	std::mutex& mtx;
+	bool first_or_done;
+};
+
+template<class type>
+class safe_keys_view_impl: public keys_view {
+public:
+	using base_type = std::remove_reference_t<decltype(type::v)>;
+	using iterator = base_type::iterator;
+	using key_type = base_type::key_type;
+
+	type v;
+	explicit safe_keys_view_impl(type v_) noexcept: v{v_} {}
+
+	std::size_t len() override {
+		std::scoped_lock lk{this->v.mtx};
+		return this->v.v.size();
+	}
+
+	py::iterator iter() override {
+		std::scoped_lock lk{this->v.mtx};
+		return py::cast(
+			safe_iterator<
+				iterator, iterator_key_access<iterator>
+			>(this->v.v.begin(), this->v.v.end(), this->v.mtx, true)
+		);
+	}
+
+	bool contains(py::handle const& k) override {
+		std::scoped_lock lk{this->v.mtx};
+		try {
+			return this->v.v.contains(k.cast<key_type>());
+		} catch (py::cast_error const&) { return false; }
+	}
+};
+
+template<class type>
+class safe_values_view_impl: public values_view {
+public:
+	using base_type = std::remove_reference_t<decltype(type::v)>;
+	using iterator = base_type::iterator;
+
+	type v;
+	explicit safe_values_view_impl(type v_) noexcept: v{v_} {}
+
+	std::size_t len() override {
+		std::scoped_lock lk{this->v.mtx};
+		return this->v.v.size();
+	}
+
+	py::iterator iter() override {
+		std::scoped_lock lk{this->v.mtx};
+		return py::cast(
+			safe_iterator<
+				iterator, iterator_value_access<iterator>
+			>(this->v.v.begin(), this->v.v.end(), this->v.mtx, true)
+		);
+	}
+};
+
+template<class type>
+class safe_items_view_impl: public items_view {
+public:
+	using base_type = std::remove_reference_t<decltype(type::v)>;
+	using iterator = base_type::iterator;
+
+	type v;
+	explicit safe_items_view_impl(type v_) noexcept: v{v_} {}
+
+	std::size_t len() override {
+		std::scoped_lock lk{this->v.mtx};
+		return this->v.v.size();
+	}
+
+	py::iterator iter() override {
+		std::scoped_lock lk{this->v.mtx};
+		return py::cast(
+			safe_iterator<
+				iterator, iterator_access<iterator>
+			>(this->v.v.begin(), this->v.v.end(), this->v.mtx, true)
+		);
+	}
+};
+
+static auto wrap_index(auto i, auto n) {
+	if (i < 0) { i += n; }
+	if (i < 0 || i >= n) { throw py::index_error(); }
+	return i;
+}
+
+template<class type>
+py::classh<type> safe_bind_iterator() {
+	py::classh<type> c{py::handle(), "iterator", py::module_local()};
+
+	c.def("__iter__", [](type& v) { return v; });
+	c.def(
+		"__next__",
+		[](type& v) {
+			std::scoped_lock lk{v.mtx};
+
+			if (v.first_or_done) {
+				++v.it;
+			} else {
+				v.first_or_done = false;
+			}
+
+			if (v.it == v.end) {
+				v.first_or_done = true;
+				throw py::stop_iteration();
+			}
+
+			return typename type::access_type()(v.it);
+		},
+		py::return_value_policy::reference_internal
+	);
+
+	return c;
+}
+
+// Create Python bindings for `safe_vector`s. These functions are partially
+// derived from the `stl_bind.h` pybind11 header.
+template<class type>
+py::classh<type> safe_bind_vector(py::handle scope, char const* name) {
+	using base_type = std::remove_reference_t<decltype(type::v)>;
+	using value_type = base_type::value_type;
+	using difference_type = base_type::difference_type;
+	using iterator = base_type::iterator;
+
+	py::classh<type> c{scope, name, py::module_local()};
+
+	c.def(
+		"__eq__",
+		[](type const& a, type const& b) {
+			if (&a == &b) { return true; }
+			std::scoped_lock lk{a.mtx, b.mtx};
+			return a.v == b.v;
+		},
+		py::is_operator()
+	);
+
+	c.def("__repr__", [](type const& v) {
+		std::scoped_lock lk{v.mtx};
+		return py::repr(py::cast(v.v));
+	});
+
+	c.def("__bool__", [](type const& v) {
+		std::scoped_lock lk{v.mtx};
+		return !v.v.empty();
+	});
+
+	c.def("__len__", [](type const& v) {
+		std::scoped_lock lk{v.mtx};
+		return v.v.size();
+	});
+
+	c.def("__contains__", [](type& v, value_type const& x) {
+		std::scoped_lock lk{v.mtx};
+		return std::ranges::find(v.v, x) != v.v.cend();
+	});
+
+	c.def(
+		"__getitem__",
+		[](type& v, difference_type i) {
+			std::scoped_lock lk{v.mtx};
+			return v.v[wrap_index(i, v.v.size())];
+		},
+		py::return_value_policy::reference_internal
+	);
+
+	c.def("__setitem__",
+		[](type& v, difference_type i, value_type const& x) {
+			std::scoped_lock lk{v.mtx};
+			v.v[wrap_index(i, v.v.size())] = x;
+		});
+
+	c.def("__delitem__", [](type& v, difference_type i) {
+		std::scoped_lock lk{v.mtx};
+		v.v.erase(v.v.cbegin() + wrap_index(i, v.v.size()));
+	});
+
+	c.def(
+		"__iter__",
+		[](type& v) {
+			std::scoped_lock lk{v.mtx};
+			return py::make_iterator<
+				py::return_value_policy::reference_internal,
+				iterator, iterator, value_type&
+			>(v.v.begin(), v.v.end());
+		},
+		py::keep_alive<0, 1>()
+	);
+
+	c.def("append", [](type& v, value_type const& x) {
+		std::scoped_lock lk{v.mtx};
+		v.v.push_back(x);
+	});
+
+	c.def("clear", [](type& v) {
+		std::scoped_lock lk{v.mtx};
+		v.v.clear();
+	});
+
+	c.def("copy", [](type const& v) {
+		std::scoped_lock lk{v.mtx};
+		return v;
+	});
+
+	c.def("count", [](type const& v, value_type const& x) {
+		std::scoped_lock lk{v.mtx};
+		return std::ranges::count(v.v, x);
+	});
+
+	c.def("extend", [](type& v, py::iterable const& it) {
+		std::scoped_lock lk{v.mtx};
+		auto old_size{v.v.size()};
+		v.v.reserve(old_size + py::len_hint(it));
+
+		try {
+			for (py::handle h: it) {
+				v.v.push_back(h.cast<value_type>());
+			}
+		} catch (py::cast_error const&) {
+			v.v.erase(v.v.begin() + old_size, v.v.end());
+			try {
+				v.v.shrink_to_fit();
+			} catch (std::exception const&) {
+				// Do nothing
+			}
+			throw;
+		}
+	});
+
+	c.def("insert", [](type& v, difference_type i, value_type const& x) {
+		std::scoped_lock lk{v.mtx};
+		if (i < 0) { i += v.v.size(); }
+		if (i < 0) { i = 0; }
+		if (i > v.v.size()) { i = v.v.size(); }
+		v.v.insert(v.v.cbegin() + i, x);
+	});
+
+	c.def(
+		"pop",
+		[](type& v, difference_type i) {
+			std::scoped_lock lk{v.mtx};
+			i = wrap_index(i, v.v.size());
+			value_type x{std::move(v.v[i])};
+			v.v.erase(v.v.cbegin() + i);
+			return x;
+		},
+		"index"_a = -1, py::pos_only()
+	);
+
+	c.def("remove", [](type& v, value_type const& x) {
+		std::scoped_lock lk{v.mtx};
+		if (auto it{std::ranges::find(v.v, x)}; it == v.v.cend()) {
+			throw py::value_error();
+		} else {
+			v.v.erase(it);
+		}
+	});
+
+	c.def("reverse", [](type& v) {
+		std::scoped_lock lk{v.mtx};
+		std::ranges::reverse(v.v);
+	});
+
+	return c;
+}
+
+template<class type>
+py::classh<type> safe_bind_map(py::handle scope, char const* name) {
+	using base_type = std::remove_reference_t<decltype(type::v)>;
+	using key_type = base_type::key_type;
+	using mapped_type = base_type::mapped_type;
+	using iterator = base_type::iterator;
+
+	py::classh<type> c{scope, name, py::module_local()};
+
+	c.def(
+		"__eq__",
+		[](type const& a, type const& b) {
+			if (&a == &b) { return true; }
+			std::scoped_lock lk{a.mtx, b.mtx};
+			return a.v == b.v;
+		},
+		py::is_operator()
+	);
+
+	c.def("__repr__", [](type const& v) {
+		std::scoped_lock lk{v.mtx};
+		return py::repr(py::cast(v.v));
+	});
+
+	c.def("__bool__", [](type const& v) {
+		std::scoped_lock lk{v.mtx};
+		return !v.v.empty();
+	});
+
+	c.def(
+		"__iter__",
+		[](type& v) {
+			std::scoped_lock lk{v.mtx};
+			return py::make_key_iterator(v.v.begin(), v.v.end());
+		},
+		py::keep_alive<0, 1>()
+	);
+
+	c.def("__contains__", [](type const& v, key_type const& k) {
+		std::scoped_lock lk{v.mtx};
+		return v.v.contains(k);
+	});
+
+	c.def(
+		"__getitem__",
+		[](type& v, key_type const& k) {
+			std::scoped_lock lk{v.mtx};
+			if (auto it{v.v.find(k)}; it == v.v.cend()) {
+				py::set_error(PyExc_KeyError, py::cast(k));
+				throw py::error_already_set();
+			} else {
+				return it->second;
+			}
+		},
+		py::return_value_policy::reference_internal
+	);
+
+	c.def("__setitem__",
+		[](type& v, key_type const& k, mapped_type const& x) {
+			std::scoped_lock lk{v.mtx};
+			v.v[k] = x;
+		});
+
+	c.def("__delitem__", [](type& v, key_type const& k) {
+		std::scoped_lock lk{v.mtx};
+		if (auto it{v.v.find(k)}; it == v.v.cend()) {
+			py::set_error(PyExc_KeyError, py::cast(k));
+			throw py::error_already_set();
+		} else {
+			v.v.erase(it);
+		}
+	});
+
+	c.def(
+		"keys",
+		[](type& v) {
+			std::scoped_lock lk{v.mtx};
+			return std::unique_ptr<keys_view>(
+				new safe_keys_view_impl<type>(v)
+			);
+		},
+		py::keep_alive<0, 1>()
+	);
+
+	c.def(
+		"values",
+		[](type& v) {
+			std::scoped_lock lk{v.mtx};
+			return std::unique_ptr<values_view>(
+				new safe_values_view_impl<type>(v)
+			);
+		},
+		py::keep_alive<0, 1>()
+	);
+
+	c.def(
+		"items",
+		[](type& v) {
+			std::scoped_lock lk{v.mtx};
+			return std::unique_ptr<items_view>(
+				new safe_items_view_impl<type>(v)
+			);
+		},
+		py::keep_alive<0, 1>()
+	);
+
+	safe_bind_iterator<
+		safe_iterator<iterator, iterator_key_access<iterator>>
+	>();
+
+	safe_bind_iterator<
+		safe_iterator<iterator, iterator_value_access<iterator>>
+	>();
+
+	safe_bind_iterator<
+		safe_iterator<iterator, iterator_access<iterator>>
+	>();
+
+	return c;
+}
 
 static std::string repr(auto const& x) {
 	return py::repr(py::cast(x)).template cast<std::string>();
@@ -110,31 +833,27 @@ static auto vector_rmod(a_t const& a, b_t const& b) {
 	return vector_mod(b, a);
 }
 
-using namespace py::literals;
-
-using opaque0_t = std::unordered_map<std::uint8_t, std::uint8_t>;
-using opaque1_t = std::unordered_map<std::uint16_t, std::uint16_t>;
-using opaque2_t = std::unordered_map<bl::unique_id, bl::block>;
-using opaque3_t = std::map<bl::unique_id, bl::block_wire>;
-using opaque4_t = std::vector<bl::unique_id>;
-
-PYBIND11_MAKE_OPAQUE(opaque0_t)
-PYBIND11_MAKE_OPAQUE(opaque1_t)
-PYBIND11_MAKE_OPAQUE(opaque2_t)
-PYBIND11_MAKE_OPAQUE(opaque3_t)
-PYBIND11_MAKE_OPAQUE(opaque4_t)
-
 PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 	m.doc() = "Python bindings for the bl C++ library.";
 
 	m.attr("cake") = bl::cake;
 	m.attr("__version__") = BL_VERSION;
 
-	py::bind_map<opaque0_t>(m, "_pybl_opaque0");
-	py::bind_map<opaque1_t>(m, "_pybl_opaque1");
-	py::bind_map<opaque2_t>(m, "_pybl_opaque2");
-	py::bind_map<opaque3_t>(m, "_pybl_opaque3");
-	py::bind_vector<opaque4_t>(m, "_pybl_opaque4");
+	safe_bind_map<safe_map<std::unordered_map<std::uint8_t, std::uint8_t>>>(
+		m, "_pybl_stl0"
+	);
+	safe_bind_map<
+		safe_map<std::unordered_map<std::uint16_t, std::uint16_t>>
+	>(m, "_pybl_stl1");
+	safe_bind_map<safe_map<std::unordered_map<bl::unique_id, bl::block>>>(
+		m, "_pybl_stl2"
+	);
+	safe_bind_map<safe_map<std::map<bl::unique_id, bl::block_wire>>>(
+		m, "_pybl_stl3"
+	);
+	safe_bind_vector<safe_vector<std::vector<bl::unique_id>>>(
+		m, "_pybl_stl4"
+	);
 
 	py::native_enum<bl::block_name>(m, "block_name", "enum.Enum")
 		.value("eErreur", bl::block_name::eErreur)
@@ -421,7 +1140,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.value("ePyramid", bl::detection_shape::ePyramid)
 		.finalize();
 
-	py::classh<bl::vec3>(m, "vec3")
+	py::classh<bl::vec3>(m, "vec3", py::module_local())
 		.def_readwrite("x", &bl::vec3::x)
 		.def_readwrite("y", &bl::vec3::y)
 		.def_readwrite("z", &bl::vec3::z)
@@ -438,7 +1157,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<std::uint8_t>())
 		.def(py::init<std::array<char, 4>>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__pos__", vector_pos<bl::vec3>, py::is_operator())
 		.def("__neg__", vector_neg<bl::vec3>, py::is_operator())
 		.def("__add__", vector_add<bl::vec3, bl::vec3>,
@@ -477,6 +1195,8 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			py::is_operator())
 		.def("__rmod__", vector_rmod<bl::vec3, std::uint8_t>,
 			py::is_operator())
+		.def("tuple", &bl::vec3::tuple)
+		.def("array", &bl::vec3::array)
 		.def("encode", &bl::vec3::encode)
 		.def("__repr__", [](bl::vec3 const& v) {
 			return std::format(
@@ -485,7 +1205,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::rotation>(m, "rotation")
+	py::classh<bl::rotation>(m, "rotation", py::module_local())
 		.def_readwrite("x", &bl::rotation::x)
 		.def_readwrite("y", &bl::rotation::y)
 		.def_readwrite("z", &bl::rotation::z)
@@ -501,7 +1221,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<std::array<std::uint_least8_t, 3>>())
 		.def(py::init<char>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__pos__", vector_pos<bl::rotation>, py::is_operator())
 		.def("__neg__", vector_neg<bl::rotation>, py::is_operator())
 		.def("__add__", vector_add<bl::rotation, bl::rotation>,
@@ -517,6 +1236,8 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			py::is_operator())
 		.def("__mod__", vector_mod<bl::rotation, bl::rotation>,
 			py::is_operator())
+		.def("tuple", &bl::rotation::tuple)
+		.def("array", &bl::rotation::array)
 		.def("encode", &bl::rotation::encode)
 		.def("__repr__", [](bl::rotation const& v) {
 			return std::format(
@@ -525,7 +1246,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::double3>(m, "double3")
+	py::classh<bl::double3>(m, "double3", py::module_local())
 		.def_readwrite("x", &bl::double3::x)
 		.def_readwrite("y", &bl::double3::y)
 		.def_readwrite("z", &bl::double3::z)
@@ -539,7 +1260,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<std::array<double, 3>>())
 		.def(py::init<double>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__pos__", vector_pos<bl::double3>, py::is_operator())
 		.def("__neg__", vector_neg<bl::double3>, py::is_operator())
 		.def("__add__", vector_add<bl::double3, bl::double3>,
@@ -578,6 +1298,8 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			py::is_operator())
 		.def("__rmod__", vector_rmod<bl::double3, double>,
 			py::is_operator())
+		.def("tuple", &bl::double3::tuple)
+		.def("array", &bl::double3::array)
 		.def("__repr__", [](bl::double3 const& v) {
 			return std::format(
 				"double3({}, {}, {})", repr(v.x), repr(v.y),
@@ -585,7 +1307,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::offset3>(m, "offset3")
+	py::classh<bl::offset3>(m, "offset3", py::module_local())
 		.def_readwrite("x", &bl::offset3::x)
 		.def_readwrite("y", &bl::offset3::y)
 		.def_readwrite("z", &bl::offset3::z)
@@ -601,7 +1323,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<std::array<std::int_least16_t, 3>>())
 		.def(py::init<std::int_least16_t>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__pos__", vector_pos<bl::offset3>, py::is_operator())
 		.def("__neg__", vector_neg<bl::offset3>, py::is_operator())
 		.def("__add__", vector_add<bl::offset3, bl::offset3>,
@@ -644,6 +1365,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			py::is_operator())
 		.def("__rmod__", vector_rmod<bl::offset3, std::int_least16_t>,
 			py::is_operator())
+		.def("tuple", &bl::offset3::tuple)
+		.def("array", &bl::offset3::array)
+		.def("rotate", &bl::offset3::rotate)
 		.def("__repr__", [](bl::offset3 const& v) {
 			return std::format(
 				"offset3({}, {}, {})", repr(v.x), repr(v.y),
@@ -651,7 +1375,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::block_name_traits>(m, "block_name_traits")
+	py::classh<bl::block_name_traits>(
+		m, "block_name_traits", py::module_local()
+	)
 		.def(py::init<bl::block_name>())
 		.def(py::init<bl::block_name const&>())
 		.def_readonly("name", &bl::block_name_traits::name)
@@ -660,7 +1386,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def_readonly("off", &bl::block_name_traits::off)
 		.def_readonly("component", &bl::block_name_traits::component)
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__repr__", [](bl::block_name_traits const& v) {
 			return std::format(
 				"block_name_traits(name={}, encoded={}, id={}, "
@@ -670,13 +1395,14 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::material_traits>(m, "material_traits")
+	py::classh<bl::material_traits>(
+		m, "material_traits", py::module_local()
+	)
 		.def(py::init<bl::material>())
 		.def(py::init<bl::material_traits const&>())
 		.def_readonly("name", &bl::material_traits::name)
 		.def_readonly("encoded", &bl::material_traits::encoded)
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__repr__", [](bl::material_traits const& v) {
 			return std::format(
 				"material_traits(name={}, encoded={})",
@@ -684,13 +1410,14 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::delay_interval_traits>(m, "delay_interval_traits")
+	py::classh<bl::delay_interval_traits>(
+		m, "delay_interval_traits", py::module_local()
+	)
 		.def(py::init<bl::delay_interval>())
 		.def(py::init<bl::delay_interval_traits const&>())
 		.def_readonly("name", &bl::delay_interval_traits::name)
 		.def_readonly("encoded", &bl::delay_interval_traits::encoded)
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__repr__", [](bl::delay_interval_traits const& v) {
 			return std::format(
 				"delay_interval_traits(name={}, encoded={})",
@@ -698,13 +1425,14 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::timer_interval_traits>(m, "timer_interval_traits")
+	py::classh<bl::timer_interval_traits>(
+		m, "timer_interval_traits", py::module_local()
+	)
 		.def(py::init<bl::timer_interval>())
 		.def(py::init<bl::timer_interval_traits const&>())
 		.def_readonly("name", &bl::timer_interval_traits::name)
 		.def_readonly("encoded", &bl::timer_interval_traits::encoded)
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__repr__", [](bl::timer_interval_traits const& v) {
 			return std::format(
 				"timer_interval_traits(name={}, encoded={})",
@@ -712,13 +1440,14 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::detection_shape_traits>(m, "detection_shape_traits")
+	py::classh<bl::detection_shape_traits>(
+		m, "detection_shape_traits", py::module_local()
+	)
 		.def(py::init<bl::detection_shape>())
 		.def(py::init<bl::detection_shape_traits const&>())
 		.def_readonly("name", &bl::detection_shape_traits::name)
 		.def_readonly("encoded", &bl::detection_shape_traits::encoded)
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__repr__", [](bl::detection_shape_traits const& v) {
 			return std::format(
 				"detection_shape_traits(name={}, encoded={})",
@@ -726,13 +1455,12 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::delay_cfg>(m, "delay_cfg")
+	py::classh<bl::delay_cfg>(m, "delay_cfg", py::module_local())
 		.def_readwrite("interval", &bl::delay_cfg::interval)
 		.def(py::init())
 		.def(py::init<bl::delay_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::delay_cfg::to_value)
 		.def("__repr__", [](bl::delay_cfg const& v) {
 			return std::format(
@@ -740,13 +1468,12 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::timer_cfg>(m, "timer_cfg")
+	py::classh<bl::timer_cfg>(m, "timer_cfg", py::module_local())
 		.def_readwrite("interval", &bl::timer_cfg::interval)
 		.def(py::init())
 		.def(py::init<bl::timer_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::timer_cfg::to_value)
 		.def("__repr__", [](bl::timer_cfg const& v) {
 			return std::format(
@@ -754,7 +1481,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::legacy_kill_module_cfg>(m, "legacy_kill_module_cfg")
+	py::classh<bl::legacy_kill_module_cfg>(
+		m, "legacy_kill_module_cfg", py::module_local()
+	)
 		.def_readwrite(
 			"show_range", &bl::legacy_kill_module_cfg::show_range
 		)
@@ -764,7 +1493,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::legacy_kill_module_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::legacy_kill_module_cfg::to_value)
 		.def("__repr__", [](bl::legacy_kill_module_cfg const& v) {
 			return std::format(
@@ -775,13 +1503,14 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::dip_switches_cfg>(m, "dip_switches_cfg")
+	py::classh<bl::dip_switches_cfg>(
+		m, "dip_switches_cfg", py::module_local()
+	)
 		.def_readwrite("val", &bl::dip_switches_cfg::val)
 		.def(py::init())
 		.def(py::init<bl::dip_switches_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::dip_switches_cfg::to_value)
 		.def("__repr__", [](bl::dip_switches_cfg const& v) {
 			return std::format(
@@ -789,26 +1518,29 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::eeprom_cfg>(m, "eeprom_cfg")
-		.def_readwrite("mem", &bl::eeprom_cfg::mem)
+	py::classh<safe_eeprom_cfg>(m, "eeprom_cfg", py::module_local())
+		.def_property(
+			"mem", &safe_eeprom_cfg::get_mem,
+			&safe_eeprom_cfg::set_mem
+		)
 		.def(py::init())
-		.def(py::init<bl::eeprom_cfg const&>())
+		.def(py::init<safe_eeprom_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
-		.def("to_value", &bl::eeprom_cfg::to_value)
-		.def("__repr__", [](bl::eeprom_cfg const& v) {
+		.def("to_value", &safe_eeprom_cfg::to_value)
+		.def("__repr__", [](safe_eeprom_cfg const& v) {
 			return std::format("eeprom_cfg(mem={})", repr(v.mem));
 		});
 
-	py::classh<bl::block_placer_cfg>(m, "block_placer_cfg")
+	py::classh<bl::block_placer_cfg>(
+		m, "block_placer_cfg", py::module_local()
+	)
 		.def_readwrite("name", &bl::block_placer_cfg::name)
 		.def_readwrite("rot", &bl::block_placer_cfg::rot)
 		.def(py::init())
 		.def(py::init<bl::block_placer_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::block_placer_cfg::to_value)
 		.def("__repr__", [](bl::block_placer_cfg const& v) {
 			return std::format(
@@ -817,14 +1549,15 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::tnt_activator_cfg>(m, "tnt_activator_cfg")
+	py::classh<bl::tnt_activator_cfg>(
+		m, "tnt_activator_cfg", py::module_local()
+	)
 		.def_readwrite("show_range", &bl::tnt_activator_cfg::show_range)
 		.def_readwrite("range", &bl::tnt_activator_cfg::range)
 		.def(py::init())
 		.def(py::init<bl::tnt_activator_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::tnt_activator_cfg::to_value)
 		.def("__repr__", [](bl::tnt_activator_cfg const& v) {
 			return std::format(
@@ -833,19 +1566,21 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::eeprom16_cfg>(m, "eeprom16_cfg")
-		.def_readwrite("mem", &bl::eeprom16_cfg::mem)
+	py::classh<safe_eeprom16_cfg>(m, "eeprom16_cfg", py::module_local())
+		.def_property(
+			"mem", &safe_eeprom16_cfg::get_mem,
+			&safe_eeprom16_cfg::set_mem
+		)
 		.def(py::init())
-		.def(py::init<bl::eeprom16_cfg const&>())
+		.def(py::init<safe_eeprom16_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
-		.def("to_value", &bl::eeprom16_cfg::to_value)
-		.def("__repr__", [](bl::eeprom16_cfg const& v) {
+		.def("to_value", &safe_eeprom16_cfg::to_value)
+		.def("__repr__", [](safe_eeprom16_cfg const& v) {
 			return std::format("eeprom16_cfg(mem={})", repr(v.mem));
 		});
 
-	py::classh<bl::speaker_cfg>(m, "speaker_cfg")
+	py::classh<bl::speaker_cfg>(m, "speaker_cfg", py::module_local())
 		.def_readwrite("looped", &bl::speaker_cfg::looped)
 		.def_readwrite("sound_id", &bl::speaker_cfg::sound_id)
 		.def_readwrite("vol", &bl::speaker_cfg::vol)
@@ -854,7 +1589,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::speaker_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::speaker_cfg::to_value)
 		.def("__repr__", [](bl::speaker_cfg const& v) {
 			return std::format(
@@ -865,7 +1599,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::teleport_module_cfg>(m, "teleport_module_cfg")
+	py::classh<bl::teleport_module_cfg>(
+		m, "teleport_module_cfg", py::module_local()
+	)
 		.def_readwrite(
 			"show_range", &bl::teleport_module_cfg::show_range
 		)
@@ -875,7 +1611,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::teleport_module_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::teleport_module_cfg::to_value)
 		.def("__repr__", [](bl::teleport_module_cfg const& v) {
 			return std::format(
@@ -887,7 +1622,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		});
 
 	py::classh<bl::legacy_player_detector_cfg>(
-		m, "legacy_player_detector_cfg"
+		m, "legacy_player_detector_cfg", py::module_local()
 	)
 		.def_readwrite(
 			"show_range",
@@ -902,7 +1637,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::legacy_player_detector_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::legacy_player_detector_cfg::to_value)
 		.def("__repr__", [](bl::legacy_player_detector_cfg const& v) {
 			return std::format(
@@ -913,7 +1647,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::http_transmitter_cfg>(m, "http_transmitter_cfg")
+	py::classh<bl::http_transmitter_cfg>(
+		m, "http_transmitter_cfg", py::module_local()
+	)
 		.def_readwrite(
 			"get_requests", &bl::http_transmitter_cfg::get_requests
 		)
@@ -926,7 +1662,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::http_transmitter_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::http_transmitter_cfg::to_value)
 		.def("__repr__", [](bl::http_transmitter_cfg const& v) {
 			return std::format(
@@ -937,7 +1672,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::legacy_keypad_cfg>(m, "legacy_keypad_cfg")
+	py::classh<bl::legacy_keypad_cfg>(
+		m, "legacy_keypad_cfg", py::module_local()
+	)
 		.def_readwrite(
 			"unlock_on_enter_key",
 			&bl::legacy_keypad_cfg::unlock_on_enter_key
@@ -959,7 +1696,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::legacy_keypad_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::legacy_keypad_cfg::to_value)
 		.def("__repr__", [](bl::legacy_keypad_cfg const& v) {
 			return std::format(
@@ -972,7 +1708,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::precise_randomizer_cfg>(m, "precise_randomizer_cfg")
+	py::classh<bl::precise_randomizer_cfg>(
+		m, "precise_randomizer_cfg", py::module_local()
+	)
 		.def_readwrite(
 			"right_percentage",
 			&bl::precise_randomizer_cfg::right_percentage
@@ -981,7 +1719,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::precise_randomizer_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::precise_randomizer_cfg::to_value)
 		.def("__repr__", [](bl::precise_randomizer_cfg const& v) {
 			return std::format(
@@ -990,13 +1727,12 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::buzzer_cfg>(m, "buzzer_cfg")
+	py::classh<bl::buzzer_cfg>(m, "buzzer_cfg", py::module_local())
 		.def_readwrite("pitch", &bl::buzzer_cfg::pitch)
 		.def(py::init())
 		.def(py::init<bl::buzzer_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::buzzer_cfg::to_value)
 		.def("__repr__", [](bl::buzzer_cfg const& v) {
 			return std::format(
@@ -1004,19 +1740,20 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::cake_cfg>(m, "cake_cfg")
+	py::classh<bl::cake_cfg>(m, "cake_cfg", py::module_local())
 		.def_readwrite("val", &bl::cake_cfg::val)
 		.def(py::init())
 		.def(py::init<bl::cake_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::cake_cfg::to_value)
 		.def("__repr__", [](bl::cake_cfg const& v) {
 			return std::format("cake_cfg(val={})", repr(v.val));
 		});
 
-	py::classh<bl::kill_module_cfg>(m, "kill_module_cfg")
+	py::classh<bl::kill_module_cfg>(
+		m, "kill_module_cfg", py::module_local()
+	)
 		.def_readwrite(
 			"show_detection_boundaries",
 			&bl::kill_module_cfg::show_detection_boundaries
@@ -1043,7 +1780,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::kill_module_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::kill_module_cfg::to_value)
 		.def("__repr__", [](bl::kill_module_cfg const& v) {
 			return std::format(
@@ -1058,7 +1794,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::player_detector_cfg>(m, "player_detector_cfg")
+	py::classh<bl::player_detector_cfg>(
+		m, "player_detector_cfg", py::module_local()
+	)
 		.def_readwrite(
 			"show_detection_boundaries",
 			&bl::player_detector_cfg::show_detection_boundaries
@@ -1085,7 +1823,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::player_detector_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::player_detector_cfg::to_value)
 		.def("__repr__", [](bl::player_detector_cfg const& v) {
 			return std::format(
@@ -1100,7 +1837,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::keypad_cfg>(m, "keypad_cfg")
+	py::classh<bl::keypad_cfg>(m, "keypad_cfg", py::module_local())
 		.def_readwrite(
 			"unlock_on_enter_key",
 			&bl::keypad_cfg::unlock_on_enter_key
@@ -1117,7 +1854,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<bl::keypad_cfg const&>())
 		.def(py::init<std::string_view>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("to_value", &bl::keypad_cfg::to_value)
 		.def("__repr__", [](bl::keypad_cfg const& v) {
 			return std::format(
@@ -1130,7 +1866,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::block>(m, "block")
+	py::classh<bl::block>(m, "block", py::module_local())
 		.def_readwrite("value", &bl::block::value)
 		.def_readwrite("name", &bl::block::name)
 		.def_readwrite("mat", &bl::block::mat)
@@ -1149,7 +1885,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			"color"_a = bl::vec3(255), "rot"_a = bl::rotation(),
 			"activated"_a = false)
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__repr__", [](bl::block const& v) {
 			return std::format(
 				"block(value={}, name={}, mat={}, pos={}, "
@@ -1160,12 +1895,11 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::unique_id>(m, "unique_id")
+	py::classh<bl::unique_id>(m, "unique_id", py::module_local())
 		.def(py::init())
 		.def(py::init<bl::unique_id const&>())
 		.def_static("create", &bl::unique_id::create)
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def(py::self < py::self)
 		.def(py::self <= py::self)
 		.def(py::self > py::self)
@@ -1174,7 +1908,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			return "unique_id()";
 		});
 
-	py::classh<bl::block_wire>(m, "block_wire")
+	py::classh<bl::block_wire>(m, "block_wire", py::module_local())
 		.def_readwrite("from_blk", &bl::block_wire::from_blk)
 		.def_readwrite("to_blk", &bl::block_wire::to_blk)
 		.def_readwrite("from_con", &bl::block_wire::from_con)
@@ -1186,7 +1920,6 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			"to_blk"_a = bl::unique_id(), "from_con"_a = 0,
 			"to_con"_a = 0)
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("__repr__", [](bl::block_wire const& v) {
 			return std::format(
 				"block_wire(from_blk={}, to_blk={}, "
@@ -1196,91 +1929,93 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			);
 		});
 
-	py::classh<bl::emplacement>(m, "emplacement")
-		.def_readwrite("blks", &bl::emplacement::blks)
-		.def_readwrite("wires", &bl::emplacement::wires)
+	py::classh<safe_emplacement>(m, "emplacement", py::module_local())
+		.def_property(
+			"blks", &safe_emplacement::get_blks,
+			&safe_emplacement::set_blks
+		)
+		.def_property(
+			"wires", &safe_emplacement::get_wires,
+			&safe_emplacement::set_wires
+		)
 		.def(py::init())
-		.def(py::init<bl::emplacement const&>())
-		.def(py::init<std::string_view>())
+		.def(py::init<safe_emplacement const&>())
+		.def(py::init<std::string_view>(),
+			py::call_guard<py::gil_scoped_release>())
 		.def(py::self == py::self)
-		.def(py::self != py::self)
 		.def("place",
-			py::overload_cast<bl::block const&>(&bl::emplacement::
+			py::overload_cast<bl::block const&>(&safe_emplacement::
 					place))
 		.def("connect",
-			py::overload_cast<bl::block_wire const&>(&bl::
-					emplacement::connect))
-		.def("remove", &bl::emplacement::remove)
-		.def("disconnect", &bl::emplacement::disconnect)
-		.def("clear", &bl::emplacement::clear)
-		.def("save", &bl::emplacement::save)
+			py::overload_cast<bl::block_wire const&>(
+				&safe_emplacement::connect
+			))
+		.def("remove", &safe_emplacement::remove)
+		.def("disconnect", &safe_emplacement::disconnect)
+		.def("clear", &safe_emplacement::clear)
+		.def("save", &safe_emplacement::save,
+			py::call_guard<py::gil_scoped_release>())
 		// GCC doesn't like `py::overload_cast` in this specific place
 		// for some reason.
 		.def("merge",
-			static_cast<void (bl::emplacement::*)(bl::
-					emplacement&)>(&bl::emplacement::merge))
-		.def("synth", &bl::emplacement::synth,
+			static_cast<void (safe_emplacement::*)(
+				safe_emplacement&
+			)>(&safe_emplacement::merge))
+		.def("synth", &safe_emplacement::synth,
 			py::call_guard<py::gil_scoped_release>(), "cmd"_a,
 			"read_stdout"_a
 			= std::function<void(std::string_view)>(),
 			"read_stderr"_a
 			= std::function<void(std::string_view)>(),
 			"fsm"_a = true, "share"_a = true, py::pos_only())
-		.def("voxelize",
-			[](bl::emplacement& v, bl::double3 a, bl::double3 b,
-				bl::double3 c,
-				std::function<void(
-					bl::vec3 const&, bl::double3 const&
-				)>
-					fn) { v.voxelize(a, b, c, fn); })
-		.def("__repr__", [](bl::emplacement const& v) {
+		.def("__repr__", [](safe_emplacement const& v) {
 			return std::format(
 				"emplacement(blks={}, wires={})", repr(v.blks),
 				repr(v.wires)
 			);
 		});
 
-	py::classh<bl::selection>(m, "selection")
+	py::classh<safe_selection>(m, "selection", py::module_local())
 		.def_property(
-			"e",
-			[](bl::selection& v) -> bl::emplacement& {
-				return v.e;
-			},
-			[](bl::selection& v, bl::emplacement& e) { v.e = e; }
+			"e", &safe_selection::get_e, &safe_selection::set_e
 		)
-		.def_readwrite("blks", &bl::selection::blks)
-		.def(py::init<bl::selection const&>())
-		.def(py::init<bl::emplacement&>(), py::keep_alive<1, 2>())
+		.def_property(
+			"blks", &safe_selection::get_blks,
+			&safe_selection::set_blks
+		)
+		.def(py::init<safe_selection const&>())
+		.def(py::init<safe_emplacement&>(), py::keep_alive<1, 2>())
 		.def(py::init<
-			     bl::emplacement&, std::vector<bl::unique_id> const&
+			     safe_emplacement&,
+			     std::vector<bl::unique_id> const&
 		     >(),
 			py::keep_alive<1, 2>())
 		.def("select",
-			[](bl::selection const& v,
+			[](safe_selection& v,
 				std::function<bool(bl::block const&)> pred) {
 				return v.select(pred);
 			})
 		.def("transform",
-			[](bl::selection const& v,
+			[](safe_selection& v,
 				std::function<void(bl::block&)> fn) {
 				v.transform(fn);
 			})
-		.def("basic_region", &bl::selection::basic_region)
-		.def("basic_center", &bl::selection::basic_center)
-		.def("basic_bounds", &bl::selection::basic_bounds)
-		.def("inclusive_region", &bl::selection::inclusive_region)
-		.def("exclusive_region", &bl::selection::exclusive_region)
-		.def("center", &bl::selection::center)
-		.def("bounds", &bl::selection::bounds)
-		.def("clear", &bl::selection::clear)
-		.def("move", &bl::selection::move)
-		.def("rotate", &bl::selection::rotate, "o"_a,
+		.def("basic_region", &safe_selection::basic_region)
+		.def("basic_center", &safe_selection::basic_center)
+		.def("basic_bounds", &safe_selection::basic_bounds)
+		.def("inclusive_region", &safe_selection::inclusive_region)
+		.def("exclusive_region", &safe_selection::exclusive_region)
+		.def("center", &safe_selection::center)
+		.def("bounds", &safe_selection::bounds)
+		.def("clear", &safe_selection::clear)
+		.def("move", &safe_selection::move)
+		.def("rotate", &safe_selection::rotate, "o"_a,
 			"a"_a = bl::vec3(), "b"_a = bl::vec3(255),
 			py::pos_only())
-		.def("basic_pack", &bl::selection::basic_pack,
+		.def("basic_pack", &safe_selection::basic_pack,
 			"a"_a = bl::vec3(), "b"_a = bl::vec3(255),
 			py::pos_only())
-		.def("__repr__", [](bl::selection const& v) {
+		.def("__repr__", [](safe_selection const& v) {
 			return std::format(
 				"selection(e={}, blks={})", repr(v.e),
 				repr(v.blks)
@@ -1312,7 +2047,13 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 	m.def("decode_bl71", bl::decode_bl71);
 	m.def("decode_bl75", bl::decode_bl75);
 	m.def("decode_bl82", bl::decode_bl82);
-	m.def("rotate", bl::rotate);
+	m.def(
+		"voxelize",
+		[](bl::double3 a, bl::double3 b, bl::double3 c,
+			std::function<void(bl::vec3 const&, bl::double3 const&)>
+				fn) { bl::voxelize(a, b, c, fn); },
+		py::call_guard<py::gil_scoped_release>()
+	);
 
 	auto con{m.def_submodule("con")};
 

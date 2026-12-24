@@ -9,28 +9,28 @@ bl::vec3::vec3(std::array<char, 4> v) {
 	auto c{decode_bl64(v[2])};
 	auto d{decode_bl64(v[3])};
 
-	this->x = 64 * (b % 4) + a;
-	this->y = 16 * (c % 16) + b / 4;
-	this->z = 4 * d + c / 16;
+	this->x = (b & 0x3) << 6 | a;
+	this->y = (c & 0xf) << 4 | b >> 2;
+	this->z = d << 2 | c >> 4;
 }
 
 std::array<char, 4> bl::vec3::encode() const {
-	return {encode_bl64(this->x % 64),
-		encode_bl64(this->x / 64 + this->y * 4 % 64),
-		encode_bl64(this->y / 16 + this->z * 16 % 64),
-		encode_bl64(this->z / 4)};
+	return {encode_bl64(this->x & 0x3f),
+		encode_bl64(this->x >> 6 | (this->y << 2 & 0x3f)),
+		encode_bl64(this->y >> 4 | (this->z << 4 & 0x3f)),
+		encode_bl64(this->z >> 2)};
 }
 
 bl::rotation::rotation(char v) {
-	auto decoded{decode_bl64(v)};
+	auto d{decode_bl64(v)};
 
-	this->z = decoded / 16 % 4;
-	this->y = (decoded / 4 - this->z * 4) % 4;
-	this->x = (decoded - this->y * 4 - this->z * 16) % 4;
+	this->x = d & 0x3;
+	this->y = (d >> 2) & 0x3;
+	this->z = (d >> 4) & 0x3;
 }
 
 char bl::rotation::encode() const {
-	return encode_bl64(this->x + this->y * 4 + this->z * 16);
+	return encode_bl64(this->x | this->y << 2 | this->z << 4);
 }
 
 bl::unique_id bl::unique_id::create() {
@@ -45,7 +45,7 @@ bl::unique_id bl::unique_id::create() {
 	unique_id id{};
 
 	{
-		std::lock_guard<std::mutex> lk{mtx};
+		std::scoped_lock lk{mtx};
 		if ((id._a = a++) == max) {
 			if ((id._b = b++) == max) {
 				if ((id._c = c++) == max) {
@@ -295,7 +295,9 @@ static void rot(std::int_least16_t& x, std::int_least16_t& y, int o) noexcept {
 	std::tie(x, y) = n;
 }
 
-bl::offset3 bl::rotate(offset3 p, offset3 o) noexcept {
+bl::offset3 bl::offset3::rotate(offset3 o) const noexcept {
+	offset3 p{*this};
+
 	rot(p.x, p.y, o.z);
 	rot(p.y, p.z, o.x);
 	rot(p.z, p.x, o.y);
