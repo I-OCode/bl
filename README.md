@@ -57,6 +57,10 @@ To use bl in your project, you can download the source and use
 `add_subdirectory()` or you could use FetchContent. Once that is done, link
 against the `bl::bl` target.
 
+> [!NOTE]
+>
+> Don't forget `--recurse-submodules` when `git clone`ing!
+
 You can set these CMake options (make sure to set them before
 `add_subdirectory()` or `FetchContent_MakeAvailable()`):
 
@@ -412,7 +416,7 @@ How 2 use:
 
 ## Dependencies
 
-These dependencies are optionally fetched and used by bl automatically:
+These dependencies are optionally used by bl. You do not have to install them.
 
 - [pybind11](https://github.com/pybind/pybind11)
 - [scikit-build-core](https://github.com/scikit-build/scikit-build-core)
