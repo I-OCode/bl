@@ -24,6 +24,7 @@ void bl::emplacement::synth(
 	#include <picojson.h>
 	#include <process.hpp>
 	#include <ranges>
+	#include <semaphore>
 	#include <stdexcept>
 
 inline constexpr std::string_view techmap{
