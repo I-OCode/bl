@@ -1,22 +1,46 @@
 name: Build Them Wheels
-on: [push, pull_request]
+on: push
 jobs:
-  build:
-    name: Build Them Wheels on ${{ matrix.os }}
+  build-them-wheels:
+    name: Build Them Wheels on ${{ matrix.os }} with ${{ matrix.py }}
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-24.04, windows-2022]
+        py: [
+          cp39, cp310, cp311, cp312, cp315t,
+          pp39, pp310, pp311, pp312
+        ]
     steps:
     - name: Checkout repo
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         persist-credentials: false
         submodules: recursive
-    - name: Run cibuildwheel
+    - name: Build Them Wheels
       uses: pypa/cibuildwheel@v4.4.0
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v4
+      env:
+        CIBW_BUILD: ${{ matrix.py }}-*
+    - name: Upload artifact
+      uses: actions/upload-artifact@v7
       with:
-        name: cibw-wheels-${{ matrix.os }}-${{ strategy.job-index }}
+        name: cibw-wheels-${{ matrix.os }}-${{ matrix.py }}-${{ strategy.job-index }}
         path: ./wheelhouse/*.whl
+  sdist:
+    name: Make source distribution
+    needs: build-them-wheels
+    runs-on: ubuntu-slim
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+        submodules: recursive
+    - name: Make sdist
+      run: pipx run build --sdist
+    - name: Upload artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: cibw-sdist
+        path: dist/*.tar.gz

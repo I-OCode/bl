@@ -38,10 +38,6 @@ wheel.py-api = "cp312.cp315t"
 
 [tool.cibuildwheel]
 enable = ["pypy", "pypy-eol"]
-build = [
-        "cp39-*", "cp310-*", "cp311-*", "cp312-*", "cp315t-*",
-        "pp39-*", "pp310-*", "pp311-*", "pp312-*"
-]
 audit-requires = ["abi3audit", "twine"]
 audit-command = [
     # Don't fail audit if wheel is abi3t.

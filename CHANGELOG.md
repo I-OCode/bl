@@ -6,16 +6,21 @@
 
 ### Added
 
+- Thread-safety for the Python bindings.
 - The `bl::selection::clear()` method, which removes all blocks in the
   selection.
-- Triangle voxelization (`bl::emplacement::voxelize()` method).
+- Triangle voxelization (`bl::voxelize()`).
 - `std::tuple` and `std::array` conversions for vectors.
 - `r`, `g`, and `b` members to `bl::double3`.
 - Arithmetic operator overloads for vectors.
+- `hash()` support for `bl.vec3`, `bl.rotation`, and `bl.unique_id` in Python.
 
 ### Changed
 
 - Made decoding constructors of `bl::vec3` and `bl::rotation` `explicit`.
+- Made `bl::emplacement::synth()` call `read_stdout` and `read_stderr` from the
+  calling thread and not a separate thread.
+- Made `bl::rotate()` a method of `bl::offset3`.
 
 ### Removed
 

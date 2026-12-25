@@ -332,16 +332,18 @@ public:
 	auto operator()(iter it) const { return (*it).second; }
 };
 
-template<class iter, class access>
+template<class container, class access, bool map>
 class safe_iterator {
 public:
-	using iter_type = iter;
+	using base_type = std::remove_reference_t<decltype(container::v)>;
+	using iter_type = base_type::iterator;
 	using access_type = access;
 
-	iter it;
-	iter end;
-	std::mutex& mtx;
-	bool first_or_done;
+	static constexpr bool is_map{map};
+
+	iter_type it;
+	std::size_t size;
+	container c;
 };
 
 template<class type>
@@ -363,8 +365,8 @@ public:
 		std::scoped_lock lk{this->v.mtx};
 		return py::cast(
 			safe_iterator<
-				iterator, iterator_key_access<iterator>
-			>(this->v.v.begin(), this->v.v.end(), this->v.mtx, true)
+				type, iterator_key_access<iterator>, true
+			>(this->v.v.begin(), this->v.v.size(), this->v)
 		);
 	}
 
@@ -394,8 +396,8 @@ public:
 		std::scoped_lock lk{this->v.mtx};
 		return py::cast(
 			safe_iterator<
-				iterator, iterator_value_access<iterator>
-			>(this->v.v.begin(), this->v.v.end(), this->v.mtx, true)
+				type, iterator_value_access<iterator>, true
+			>(this->v.v.begin(), this->v.v.size(), this->v)
 		);
 	}
 };
@@ -417,9 +419,9 @@ public:
 	py::iterator iter() override {
 		std::scoped_lock lk{this->v.mtx};
 		return py::cast(
-			safe_iterator<
-				iterator, iterator_access<iterator>
-			>(this->v.v.begin(), this->v.v.end(), this->v.mtx, true)
+			safe_iterator<type, iterator_access<iterator>, true>(
+				this->v.v.begin(), this->v.v.size(), this->v
+			)
 		);
 	}
 };
@@ -438,20 +440,24 @@ py::classh<type> safe_bind_iterator() {
 	c.def(
 		"__next__",
 		[](type& v) {
-			std::scoped_lock lk{v.mtx};
+			auto e{"dictionary changed size during iteration"};
+			std::scoped_lock lk{v.c.mtx};
 
-			if (v.first_or_done) {
-				++v.it;
+			if constexpr (type::is_map) {
+				if (v.size != v.c.v.size()) {
+					throw std::runtime_error(e);
+				}
+
+				if (v.it == v.c.v.end()) {
+					throw py::stop_iteration();
+				}
 			} else {
-				v.first_or_done = false;
+				if (v.it >= v.c.v.end()) {
+					throw py::stop_iteration();
+				}
 			}
 
-			if (v.it == v.end) {
-				v.first_or_done = true;
-				throw py::stop_iteration();
-			}
-
-			return typename type::access_type()(v.it);
+			return typename type::access_type()(v.it++);
 		},
 		py::return_value_policy::reference_internal
 	);
@@ -524,10 +530,11 @@ py::classh<type> safe_bind_vector(py::handle scope, char const* name) {
 		"__iter__",
 		[](type& v) {
 			std::scoped_lock lk{v.mtx};
-			return py::make_iterator<
-				py::return_value_policy::reference_internal,
-				iterator, iterator, value_type&
-			>(v.v.begin(), v.v.end());
+			return py::cast(
+				safe_iterator<
+					type, iterator_access<iterator>, false
+				>(v.v.begin(), v.v.size(), v)
+			);
 		},
 		py::keep_alive<0, 1>()
 	);
@@ -638,11 +645,21 @@ py::classh<type> safe_bind_map(py::handle scope, char const* name) {
 		return !v.v.empty();
 	});
 
+	c.def("__len__", [](type const& v) {
+		std::scoped_lock lk{v.mtx};
+		return v.v.size();
+	});
+
 	c.def(
 		"__iter__",
 		[](type& v) {
 			std::scoped_lock lk{v.mtx};
-			return py::make_key_iterator(v.v.begin(), v.v.end());
+			return py::cast(
+				safe_iterator<
+					type, iterator_key_access<iterator>,
+					true
+				>(v.v.begin(), v.v.size(), v)
+			);
 		},
 		py::keep_alive<0, 1>()
 	);
@@ -716,15 +733,15 @@ py::classh<type> safe_bind_map(py::handle scope, char const* name) {
 	);
 
 	safe_bind_iterator<
-		safe_iterator<iterator, iterator_key_access<iterator>>
+		safe_iterator<type, iterator_key_access<iterator>, true>
 	>();
 
 	safe_bind_iterator<
-		safe_iterator<iterator, iterator_value_access<iterator>>
+		safe_iterator<type, iterator_value_access<iterator>, true>
 	>();
 
 	safe_bind_iterator<
-		safe_iterator<iterator, iterator_access<iterator>>
+		safe_iterator<type, iterator_access<iterator>, true>
 	>();
 
 	return c;
@@ -838,6 +855,19 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 
 	m.attr("cake") = bl::cake;
 	m.attr("__version__") = BL_VERSION;
+
+	py::classh<keys_view>(m, "KeysView", pybind11::module_local())
+		.def("__len__", &keys_view::len)
+		.def("__iter__", &keys_view::iter, py::keep_alive<0, 1>())
+		.def("__contains__", &keys_view::contains);
+
+	py::classh<values_view>(m, "ValuesView", pybind11::module_local())
+		.def("__len__", &values_view::len)
+		.def("__iter__", &values_view::iter, py::keep_alive<0, 1>());
+
+	py::classh<items_view>(m, "ItemsView", pybind11::module_local())
+		.def("__len__", &items_view::len)
+		.def("__iter__", &items_view::iter, py::keep_alive<0, 1>());
 
 	safe_bind_map<safe_map<std::unordered_map<std::uint8_t, std::uint8_t>>>(
 		m, "_pybl_stl0"
@@ -1198,6 +1228,10 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def("tuple", &bl::vec3::tuple)
 		.def("array", &bl::vec3::array)
 		.def("encode", &bl::vec3::encode)
+		.def("__hash__",
+			[](bl::vec3 const& v) {
+				return std::hash<bl::vec3>()(v);
+			})
 		.def("__repr__", [](bl::vec3 const& v) {
 			return std::format(
 				"vec3({}, {}, {})", repr(v.x), repr(v.y),
@@ -1239,6 +1273,10 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def("tuple", &bl::rotation::tuple)
 		.def("array", &bl::rotation::array)
 		.def("encode", &bl::rotation::encode)
+		.def("__hash__",
+			[](bl::rotation const& v) {
+				return std::hash<bl::rotation>()(v);
+			})
 		.def("__repr__", [](bl::rotation const& v) {
 			return std::format(
 				"rotation({}, {}, {})", repr(v.x), repr(v.y),
@@ -1904,6 +1942,10 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::self <= py::self)
 		.def(py::self > py::self)
 		.def(py::self >= py::self)
+		.def("__hash__",
+			[](bl::unique_id const& v) {
+				return std::hash<bl::unique_id>()(v);
+			})
 		.def("__repr__", [](bl::unique_id const& v) {
 			return "unique_id()";
 		});
