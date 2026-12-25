@@ -1,0 +1,21 @@
+name: Build Them Wheels
+on: [push, pull_request]
+jobs:
+  build:
+    name: Build Them Wheels on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@v6
+      with:
+        persist-credentials: false
+    - name: Run cibuildwheel
+      uses: pypa/cibuildwheel@v4.4.0
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: cibw-wheels-${{ matrix.os }}-${{ strategy.job-index }}
+        path: ./wheelhouse/*.whl

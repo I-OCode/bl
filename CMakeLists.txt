@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.15...4.2)
 
-string(COMPARE EQUAL "${SKBUILD_PROJECT_NAME}" "python-bl" _bl_py)
+string(COMPARE EQUAL "${SKBUILD_PROJECT_NAME}" "python_bl" _bl_py)
 set(_bl_pybind11_src ${CMAKE_CURRENT_SOURCE_DIR}/pybind11)
 set(_bl_picojson_src ${CMAKE_CURRENT_SOURCE_DIR}/picojson)
 set(_bl_tinyproclib_src ${CMAKE_CURRENT_SOURCE_DIR}/tiny-process-library)
