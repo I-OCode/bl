@@ -36,7 +36,7 @@ char bl::rotation::encode() const {
 bl::unique_id bl::unique_id::create() {
 	auto max{std::numeric_limits<std::uint_least64_t>::max()};
 
-	static std::uint_least64_t a{};
+	static std::uint_least64_t a{1};
 	static std::uint_least64_t b{};
 	static std::uint_least64_t c{};
 	static std::uint_least64_t d{};

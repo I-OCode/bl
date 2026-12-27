@@ -14,6 +14,7 @@
 - `r`, `g`, and `b` members to `bl::double3`.
 - Arithmetic operator overloads for vectors.
 - `hash()` support for `bl.vec3`, `bl.rotation`, and `bl.unique_id` in Python.
+- `bl::emplacement::multiconnect()` for easier connecting.
 
 ### Changed
 
@@ -21,6 +22,7 @@
 - Made `bl::emplacement::synth()` call `read_stdout` and `read_stderr` from the
   calling thread and not a separate thread.
 - Made `bl::rotate()` a method of `bl::offset3`.
+- Default-constructed `bl::unique_id`s compare as less than all other IDs.
 
 ### Removed
 

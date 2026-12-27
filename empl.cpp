@@ -429,6 +429,23 @@ std::string bl::emplacement::save() const {
 	return out;
 }
 
+std::vector<bl::unique_id> bl::emplacement::multiconnect(
+	unique_id const& from_blk, std::string_view from_cons,
+	unique_id const& to_blk, std::string_view to_cons
+) {
+	std::vector<unique_id> ids(std::min(from_cons.size(), to_cons.size()));
+	for (std::size_t i{}; i < ids.size(); ++i) {
+		ids[i] = this->connect(
+			{.from_blk = from_blk,
+				.to_blk = to_blk,
+				.from_con = from_cons[i],
+				.to_con = to_cons[i]}
+		);
+	}
+
+	return ids;
+}
+
 bl::selection::selection(bl::emplacement& e_): e{e_} {
 	this->blks.reserve(this->e.blks.size());
 	for (auto const& [id, blk]: this->e.blks) { this->blks.push_back(id); }

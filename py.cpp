@@ -83,6 +83,16 @@ public:
 		return this->emplacement::connect(wire);
 	}
 
+	std::vector<bl::unique_id> multiconnect(
+		bl::unique_id const& from_blk, std::string_view from_cons,
+		bl::unique_id const& to_blk, std::string_view to_cons
+	) {
+		std::scoped_lock lk{this->wires_mtx};
+		return this->emplacement::multiconnect(
+			from_blk, from_cons, to_blk, to_cons
+		);
+	}
+
 	bool remove(bl::unique_id const& blk) {
 		std::scoped_lock lk{this->blks_mtx};
 		return this->emplacement::remove(blk);
@@ -314,36 +324,47 @@ public:
 	virtual ~items_view() = default;
 };
 
-template<class iter>
-class iterator_access {
+class first_access {
 public:
-	auto operator()(iter it) const { return *it; }
+	auto operator()(auto& v) { return v.first; }
 };
 
-template<class iter>
-class iterator_key_access {
+class second_access {
 public:
-	auto operator()(iter it) const { return (*it).first; }
+	auto operator()(auto& v) { return v.second; }
 };
 
-template<class iter>
-class iterator_value_access {
+class identity_access {
 public:
-	auto operator()(iter it) const { return (*it).second; }
+	auto operator()(auto& v) { return v; }
 };
 
-template<class container, class access, bool map>
-class safe_iterator {
+template<class container>
+class safe_vector_iterator {
+public:
+	using base_type = std::remove_reference_t<decltype(container::v)>;
+	using iter_type = base_type::iterator;
+
+	container c;
+	std::size_t i{};
+
+	explicit safe_vector_iterator(container c_): c{c_} {}
+};
+
+template<class container, class access>
+class safe_map_iterator {
 public:
 	using base_type = std::remove_reference_t<decltype(container::v)>;
 	using iter_type = base_type::iterator;
 	using access_type = access;
 
-	static constexpr bool is_map{map};
-
+	container c;
 	iter_type it;
 	std::size_t size;
-	container c;
+	bool useless{};
+
+	explicit safe_map_iterator(container c_):
+		c{c_}, it{c_.v.begin()}, size{c_.v.size()} {}
 };
 
 template<class type>
@@ -363,11 +384,7 @@ public:
 
 	py::iterator iter() override {
 		std::scoped_lock lk{this->v.mtx};
-		return py::cast(
-			safe_iterator<
-				type, iterator_key_access<iterator>, true
-			>(this->v.v.begin(), this->v.v.size(), this->v)
-		);
+		return py::cast(safe_map_iterator<type, first_access>(this->v));
 	}
 
 	bool contains(py::handle const& k) override {
@@ -395,9 +412,7 @@ public:
 	py::iterator iter() override {
 		std::scoped_lock lk{this->v.mtx};
 		return py::cast(
-			safe_iterator<
-				type, iterator_value_access<iterator>, true
-			>(this->v.v.begin(), this->v.v.size(), this->v)
+			safe_map_iterator<type, second_access>(this->v)
 		);
 	}
 };
@@ -419,9 +434,7 @@ public:
 	py::iterator iter() override {
 		std::scoped_lock lk{this->v.mtx};
 		return py::cast(
-			safe_iterator<type, iterator_access<iterator>, true>(
-				this->v.v.begin(), this->v.v.size(), this->v
-			)
+			safe_map_iterator<type, identity_access>(this->v)
 		);
 	}
 };
@@ -433,7 +446,26 @@ static auto wrap_index(auto i, auto n) {
 }
 
 template<class type>
-py::classh<type> safe_bind_iterator() {
+py::classh<type> safe_bind_vector_iterator() {
+	py::classh<type> c{py::handle(), "iterator", py::module_local()};
+
+	c.def("__iter__", [](type& v) { return v; });
+	c.def(
+		"__next__",
+		[](type& v) {
+			std::scoped_lock lk{v.c.mtx};
+			if (v.i >= v.c.v.size()) { throw py::stop_iteration(); }
+
+			return v.c.v[v.i++];
+		},
+		py::return_value_policy::reference_internal
+	);
+
+	return c;
+}
+
+template<class type>
+py::classh<type> safe_bind_map_iterator() {
 	py::classh<type> c{py::handle(), "iterator", py::module_local()};
 
 	c.def("__iter__", [](type& v) { return v; });
@@ -443,21 +475,14 @@ py::classh<type> safe_bind_iterator() {
 			auto e{"dictionary changed size during iteration"};
 			std::scoped_lock lk{v.c.mtx};
 
-			if constexpr (type::is_map) {
-				if (v.size != v.c.v.size()) {
-					throw std::runtime_error(e);
-				}
-
-				if (v.it == v.c.v.end()) {
-					throw py::stop_iteration();
-				}
-			} else {
-				if (v.it >= v.c.v.end()) {
-					throw py::stop_iteration();
-				}
+			if (v.size != v.c.v.size() || v.useless) {
+				v.useless = true;
+				throw std::runtime_error(e);
 			}
 
-			return typename type::access_type()(v.it++);
+			if (v.it == v.c.v.end()) { throw py::stop_iteration(); }
+
+			return typename type::access_type()(*v.it++);
 		},
 		py::return_value_policy::reference_internal
 	);
@@ -530,11 +555,7 @@ py::classh<type> safe_bind_vector(py::handle scope, char const* name) {
 		"__iter__",
 		[](type& v) {
 			std::scoped_lock lk{v.mtx};
-			return py::cast(
-				safe_iterator<
-					type, iterator_access<iterator>, false
-				>(v.v.begin(), v.v.size(), v)
-			);
+			return py::cast(safe_vector_iterator<type>(v));
 		},
 		py::keep_alive<0, 1>()
 	);
@@ -613,6 +634,8 @@ py::classh<type> safe_bind_vector(py::handle scope, char const* name) {
 		std::ranges::reverse(v.v);
 	});
 
+	safe_bind_vector_iterator<safe_vector_iterator<type>>();
+
 	return c;
 }
 
@@ -655,10 +678,7 @@ py::classh<type> safe_bind_map(py::handle scope, char const* name) {
 		[](type& v) {
 			std::scoped_lock lk{v.mtx};
 			return py::cast(
-				safe_iterator<
-					type, iterator_key_access<iterator>,
-					true
-				>(v.v.begin(), v.v.size(), v)
+				safe_map_iterator<type, first_access>(v)
 			);
 		},
 		py::keep_alive<0, 1>()
@@ -732,17 +752,9 @@ py::classh<type> safe_bind_map(py::handle scope, char const* name) {
 		py::keep_alive<0, 1>()
 	);
 
-	safe_bind_iterator<
-		safe_iterator<type, iterator_key_access<iterator>, true>
-	>();
-
-	safe_bind_iterator<
-		safe_iterator<type, iterator_value_access<iterator>, true>
-	>();
-
-	safe_bind_iterator<
-		safe_iterator<type, iterator_access<iterator>, true>
-	>();
+	safe_bind_map_iterator<safe_map_iterator<type, first_access>>();
+	safe_bind_map_iterator<safe_map_iterator<type, second_access>>();
+	safe_bind_map_iterator<safe_map_iterator<type, identity_access>>();
 
 	return c;
 }
@@ -1992,6 +2004,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			py::overload_cast<bl::block_wire const&>(
 				&safe_emplacement::connect
 			))
+		.def("multiconnect", &safe_emplacement::multiconnect)
 		.def("remove", &safe_emplacement::remove)
 		.def("disconnect", &safe_emplacement::disconnect)
 		.def("clear", &safe_emplacement::clear)

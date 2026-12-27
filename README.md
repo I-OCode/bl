@@ -81,6 +81,10 @@ You can set these CMake options (make sure to set them before
 > control characters like `\x02` when encoded. This may make copying/pasting the
 > savestrings difficult on some systems.
 
+The Python bindings are fully thread-safe on both GIL-enabled and free-threading
+Python. The GIL is released for savestring encode/decode, synthesis, and
+triangle voxelization so they can be parallelized across multiple threads.
+
 In the code snippets, C++ code is on the left and the corresponding Python code
 is on the right.
 
@@ -181,6 +185,18 @@ remove a block and returns `true` if a block was actually removed and `false`
 otherwise. Same deal for `disconnect()`. The `clear()` method deletes all blocks
 and wires.
 
+Tired of typing `connect()` 8 times to connect two 8-bit buses? No problem!
+
+```cpp
+empl.multiconnect(                                          empl.multiconnect(
+    id1, "12345678",                                            id1, "12345678",
+    id2, "abcdefgh"                                             id2, "abcdefgh"
+);                                                          )
+```
+
+The `multiconnect()` method connects multiple connectors in one go. If one set
+of connectors is longer than the other then the surplus connectors are ignored.
+
 By the way, emplacements have the `blks` and `wires` members, which you can use
 directly.
 
@@ -238,8 +254,8 @@ public:                                                 # public members
 ```
 
 There is also a `traits()` helper function for retrieving the traits of any
-enumeration, and also a `rotate()` function for rotating 3D positions. You can
-find many other helper functions in the `bl.hpp` file.
+enumeration, and also the `rotate()` method of `offset3`s for rotating 3D
+positions. You can find many other helper functions in the `bl.hpp` file.
 
 ### Advanced utilities
 
@@ -308,7 +324,7 @@ auto fn{[&e](auto p, auto b) {              fn = lambda p, b: (
     });                                         ))
 }};                                         )
 
-e.voxelize(a, b, c, fn);                    e.voxelize(a, b, c, fn)
+bl::voxelize(a, b, c, fn);                  bl.voxelize(a, b, c, fn)
 std::print("{}", e.save());                 print(e.save(), end="")
 ```
 
@@ -426,7 +442,7 @@ These dependencies are optionally used by bl. You do not have to install them.
 Other dependencies:
 
 - [Yosys](https://github.com/YosysHQ/yosys) (see the
-  "Using bl/Advanced utilities" section for details)
+  [Using bl/Synthesis](#synthesis) section for details)
 
 ## Contributing
 

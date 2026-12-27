@@ -1405,6 +1405,17 @@ namespace bl {
 				.first->first;
 		}
 
+		/// \brief Connect multiple connectors together.
+		/// \param[in] from_blk Source block.
+		/// \param[in] from_cons Source connectors.
+		/// \param[in] to_blk Destination block.
+		/// \param[in] to_cons Destination connectors.
+		/// \returns The IDs of the new wires.
+		std::vector<unique_id> multiconnect(
+			unique_id const& from_blk, std::string_view from_cons,
+			unique_id const& to_blk, std::string_view to_cons
+		);
+
 		/// \brief Remove a block.
 		/// \param[in] blk The block `unique_id` to remove.
 		/// \returns `true` if a block was removed, `false` otherwise.
