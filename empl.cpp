@@ -429,6 +429,180 @@ std::string bl::emplacement::save() const {
 	return out;
 }
 
+bl::emplacement::emplacement(std::vector<std::uint8_t> const& src) {
+	auto it{src.cbegin()};
+
+	auto eof{[&]() { return it == src.cend(); }};
+
+	auto munch{[&]() {
+		if (eof()) { throw std::runtime_error("truncated data"); }
+		return *it++;
+	}};
+
+	std::vector<unique_id> idx2id{};
+
+	while (!eof()) {
+		block blk{};
+		std::uint64_t val_size{};
+		val_size = (val_size << 8) | munch();
+		val_size = (val_size << 8) | munch();
+		val_size = (val_size << 8) | munch();
+		val_size = (val_size << 8) | munch();
+		val_size = (val_size << 8) | munch();
+		val_size = (val_size << 8) | munch();
+		val_size = (val_size << 8) | munch();
+		val_size = (val_size << 8) | munch();
+
+		if (val_size == 0xffffffffffffffff) { break; }
+
+		blk.name = block_name_from_block_id(munch());
+
+		blk.mat = decode_material(munch());
+
+		blk.pos.x = munch();
+		blk.pos.y = munch();
+		blk.pos.z = munch();
+		blk.color.x = munch();
+		blk.color.y = munch();
+		blk.color.z = munch();
+
+		auto activated_rot{munch()};
+		blk.rot.x = activated_rot & 0x3;
+		blk.rot.y = activated_rot >> 2 & 0x3;
+		blk.rot.z = activated_rot >> 4 & 0x3;
+		blk.activated = activated_rot >> 6;
+
+		blk.value.reserve(val_size);
+		for (std::uint64_t i{}; i < val_size; ++i) {
+			blk.value += munch();
+		}
+
+		idx2id.push_back(this->place(blk));
+	}
+
+	while (!eof()) {
+		std::uint64_t from{};
+		from = (from << 8) | munch();
+		from = (from << 8) | munch();
+		from = (from << 8) | munch();
+		from = (from << 8) | munch();
+		from = (from << 8) | munch();
+		from = (from << 8) | munch();
+		from = (from << 8) | munch();
+		from = (from << 8) | munch();
+
+		std::uint64_t to{};
+		to = (to << 8) | munch();
+		to = (to << 8) | munch();
+		to = (to << 8) | munch();
+		to = (to << 8) | munch();
+		to = (to << 8) | munch();
+		to = (to << 8) | munch();
+		to = (to << 8) | munch();
+		to = (to << 8) | munch();
+
+		block_wire wire{};
+		wire.from_blk = idx2id.at(from);
+		wire.to_blk = idx2id.at(to);
+		wire.from_con = munch();
+		wire.to_con = munch();
+
+		this->connect(wire);
+	}
+}
+
+std::vector<std::uint8_t> bl::emplacement::serialize() const {
+	std::vector<std::uint8_t> data{};
+	data.reserve(this->blks.size() * 17 + this->wires.size() * 18);
+
+	std::unordered_map<unique_id, std::uint64_t> id2idx{};
+	std::uint64_t i{};
+
+	for (auto const& [id, blk]: this->blks) {
+		id2idx[id] = i++;
+
+		std::uint64_t val_size{blk.value.size()};
+		data.push_back(val_size & 0xff);
+		data.push_back(val_size >> 8 & 0xff);
+		data.push_back(val_size >> 16 & 0xff);
+		data.push_back(val_size >> 24 & 0xff);
+		data.push_back(val_size >> 32 & 0xff);
+		data.push_back(val_size >> 40 & 0xff);
+		data.push_back(val_size >> 48 & 0xff);
+		data.push_back(val_size >> 56 & 0xff);
+
+		// 8 bits might not be enough for a block ID in the future, but
+		// that's a problem for the future generations.
+		data.push_back(traits(blk.name).id);
+
+		data.push_back(traits(blk.mat).encoded);
+
+		data.push_back(blk.pos.x);
+		data.push_back(blk.pos.y);
+		data.push_back(blk.pos.z);
+		data.push_back(blk.color.x);
+		data.push_back(blk.color.y);
+		data.push_back(blk.color.z);
+
+		data.push_back(
+			blk.activated << 6
+			| blk.rot.z << 4
+			| blk.rot.y << 2
+			| blk.rot.x
+		);
+
+		for (auto c: blk.value) { data.push_back(c); }
+	}
+
+	if (this->wires.empty()) { return data; }
+
+	data.push_back(0xff);
+	data.push_back(0xff);
+	data.push_back(0xff);
+	data.push_back(0xff);
+	data.push_back(0xff);
+	data.push_back(0xff);
+	data.push_back(0xff);
+	data.push_back(0xff);
+	data.push_back(0);
+	data.push_back(0);
+	data.push_back(0);
+	data.push_back(0);
+	data.push_back(0);
+	data.push_back(0);
+	data.push_back(0);
+	data.push_back(0);
+	data.push_back(0);
+
+	for (auto const& [id, wire]: this->wires) {
+		std::uint64_t from{id2idx.at(wire.from_blk)};
+		std::uint64_t to{id2idx.at(wire.to_blk)};
+
+		data.push_back(from & 0xff);
+		data.push_back(from >> 8 & 0xff);
+		data.push_back(from >> 16 & 0xff);
+		data.push_back(from >> 24 & 0xff);
+		data.push_back(from >> 32 & 0xff);
+		data.push_back(from >> 40 & 0xff);
+		data.push_back(from >> 48 & 0xff);
+		data.push_back(from >> 56 & 0xff);
+
+		data.push_back(to & 0xff);
+		data.push_back(to >> 8 & 0xff);
+		data.push_back(to >> 16 & 0xff);
+		data.push_back(to >> 24 & 0xff);
+		data.push_back(to >> 32 & 0xff);
+		data.push_back(to >> 40 & 0xff);
+		data.push_back(to >> 48 & 0xff);
+		data.push_back(to >> 56 & 0xff);
+
+		data.push_back(wire.from_con);
+		data.push_back(wire.to_con);
+	}
+
+	return data;
+}
+
 std::vector<bl::unique_id> bl::emplacement::multiconnect(
 	unique_id const& from_blk, std::string_view from_cons,
 	unique_id const& to_blk, std::string_view to_cons
@@ -584,6 +758,10 @@ std::pair<bl::vec3, bl::vec3> bl::selection::bounds() const noexcept {
 
 	return {a, b};
 }
+
+bl::selection bl::selection::clone(bl::emplacement&) const { throw 0xdeadbeef; }
+void bl::selection::deduplicate() const { throw 0xdeadbeef; }
+void bl::selection::smooth_deduplicate() const { throw 0xdeadbeef; }
 
 void bl::selection::move(offset3 o) const noexcept {
 	for (auto const& id: this->blks) {

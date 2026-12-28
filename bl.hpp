@@ -1379,6 +1379,10 @@ namespace bl {
 		///  An encoded emplacement (savestring) to load from.
 		emplacement(std::string_view src);
 
+		/// \brief Constructor.
+		/// \param[in] src A serialized emplacement to load from.
+		emplacement(std::vector<std::uint8_t> const& src);
+
 		bool operator==(emplacement const&) const = default;
 
 		/// \brief Create a new block.
@@ -1439,6 +1443,15 @@ namespace bl {
 		/// \brief Convert the emplacement into a savestring.
 		/// \returns The savestring.
 		std::string save() const;
+
+		/// \brief
+		///  Convert the emplacement into a custom binary format. The
+		///  binary format does not include a magic number, so add one
+		///  yourself if needed. The format has no version. Recommended
+		///  magic number: `0xb1BE` (stands for "Build Logic Binary
+		///  Emplacement").
+		/// \returns The serialized emplacement.
+		std::vector<std::uint8_t> serialize() const;
 
 		/// \brief
 		///  Merge another emplacement into the emplacement. This is
@@ -1599,6 +1612,30 @@ namespace bl {
 		void clear() const noexcept {
 			for (auto const& id: this->blks) { this->e.remove(id); }
 		}
+
+		/// \brief
+		///  Duplicate the blocks in the selection (and the wires) into
+		///  an emplacement and make a new selection of the duplicated
+		///  blocks.
+		selection clone(bl::emplacement& empl) const;
+
+		/// \brief
+		///  Shorthand method for cloning into the selection's
+		///  emplacement and not a different emplacement.
+		selection clone() const { return this->clone(this->e); }
+
+		/// \brief
+		///  Remove blocks with duplicate positions. Thus, if two blocks
+		///  share the same position, one of them will be removed. This
+		///  is meant to be used with `bl::voxelize()`.
+		void deduplicate() const;
+
+		/// \brief
+		///  Remove blocks with duplicate positions. Thus, if two blocks
+		///  share the same position, one of them will be removed. The
+		///  block that was not removed has the average color of both
+		///  blocks. This is meant to be used with `bl::voxelize()`.
+		void smooth_deduplicate() const;
 
 		/// \brief
 		///  Move the blocks in the selection. Blocks moved outside the

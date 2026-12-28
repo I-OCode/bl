@@ -44,3 +44,4 @@ audit-command = [
     "abi3audit -vRs {abi3_wheel} || python -c 'import sys; sys.exit(\"abi3t\" not in \"{abi3_wheel}\")'",
     "twine check {wheel}"
 ]
+test-command = "python3 -c 'import pybl; print(\"Version:\", pybl.__version__)'"

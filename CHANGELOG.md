@@ -10,11 +10,15 @@
 - The `bl::selection::clear()` method, which removes all blocks in the
   selection.
 - Triangle voxelization (`bl::voxelize()`).
+- Emplacement serialization (`bl::emplacement::serialize()`).
+- Cloning (`bl::selection::clone()`).
+- Duplicate block removal (`deduplicate()` and `smooth_deduplicate()` methods of
+  `bl::selection`).
+- `bl::emplacement::multiconnect()` method for easier connecting.
 - `std::tuple` and `std::array` conversions for vectors.
 - `r`, `g`, and `b` members to `bl::double3`.
 - Arithmetic operator overloads for vectors.
 - `hash()` support for `bl.vec3`, `bl.rotation`, and `bl.unique_id` in Python.
-- `bl::emplacement::multiconnect()` for easier connecting.
 
 ### Changed
 

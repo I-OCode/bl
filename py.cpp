@@ -108,9 +108,14 @@ public:
 		this->emplacement::clear();
 	}
 
-	std::string save() {
+	std::string save() const {
 		std::scoped_lock lk{this->blks_mtx, this->wires_mtx};
 		return this->emplacement::save();
+	}
+
+	std::vector<std::uint8_t> serialize() const {
+		std::scoped_lock lk{this->blks_mtx, this->wires_mtx};
+		return this->emplacement::serialize();
 	}
 
 	void merge(safe_emplacement& src) {
@@ -230,6 +235,31 @@ public:
 	void clear() const {
 		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
 		this->selection::clear();
+	}
+
+	safe_selection clone() const {
+		std::scoped_lock lk{
+			this->se.blks_mtx, this->se.wires_mtx, this->blks_mtx
+		};
+		return {this->se, this->selection::clone().blks};
+	}
+
+	safe_selection clone(safe_emplacement& empl) const {
+		std::scoped_lock lk{
+			this->se.blks_mtx, this->se.wires_mtx, empl.blks_mtx,
+			empl.wires_mtx, this->blks_mtx
+		};
+		return {this->se, this->selection::clone(empl).blks};
+	}
+
+	void deduplicate() const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return this->selection::deduplicate();
+	}
+
+	void smooth_deduplicate() const {
+		std::scoped_lock lk{this->se.blks_mtx, this->blks_mtx};
+		return this->selection::smooth_deduplicate();
 	}
 
 	void move(bl::offset3 o) const {
@@ -1996,6 +2026,8 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::init<safe_emplacement const&>())
 		.def(py::init<std::string_view>(),
 			py::call_guard<py::gil_scoped_release>())
+		.def(py::init<std::vector<std::uint8_t> const&>(),
+			py::call_guard<py::gil_scoped_release>())
 		.def(py::self == py::self)
 		.def("place",
 			py::overload_cast<bl::block const&>(&safe_emplacement::
@@ -2010,12 +2042,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def("clear", &safe_emplacement::clear)
 		.def("save", &safe_emplacement::save,
 			py::call_guard<py::gil_scoped_release>())
-		// GCC doesn't like `py::overload_cast` in this specific place
-		// for some reason.
-		.def("merge",
-			static_cast<void (safe_emplacement::*)(
-				safe_emplacement&
-			)>(&safe_emplacement::merge))
+		.def("serialize", &safe_emplacement::serialize,
+			py::call_guard<py::gil_scoped_release>())
+		.def("merge", &safe_emplacement::merge)
 		.def("synth", &safe_emplacement::synth,
 			py::call_guard<py::gil_scoped_release>(), "cmd"_a,
 			"read_stdout"_a
@@ -2063,6 +2092,14 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def("center", &safe_selection::center)
 		.def("bounds", &safe_selection::bounds)
 		.def("clear", &safe_selection::clear)
+		.def("clone",
+			py::overload_cast<safe_emplacement&>(
+				&safe_selection::clone, py::const_
+			))
+		.def("clone",
+			py::overload_cast<>(&safe_selection::clone, py::const_))
+		.def("deduplicate", &safe_selection::deduplicate)
+		.def("smooth_deduplicate", &safe_selection::smooth_deduplicate)
 		.def("move", &safe_selection::move)
 		.def("rotate", &safe_selection::rotate, "o"_a,
 			"a"_a = bl::vec3(), "b"_a = bl::vec3(255),

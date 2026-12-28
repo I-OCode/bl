@@ -34,8 +34,9 @@ encode/decode these savestrings.
 ## Features
 
 - Encode/decode any savestring (except for restricted blocks).
-- Full support for encoding/decoding block values.
+- Full support for encoding/decoding block values (including the new keypads).
 - Synthesize Verilog/SystemVerilog into logic components.
+- Voxelize triangles into blocks.
 - Rudimentary bin packing (useful for packing synthesized logic components).
 - Retrieve basic properties of any (non-restricted) block.
 
@@ -82,8 +83,9 @@ You can set these CMake options (make sure to set them before
 > savestrings difficult on some systems.
 
 The Python bindings are fully thread-safe on both GIL-enabled and free-threading
-Python. The GIL is released for savestring encode/decode, synthesis, and
-triangle voxelization so they can be parallelized across multiple threads.
+Python. The GIL is released for savestring encode/decode, emplacement
+serialize/deserialize, synthesis, and triangle voxelization so they can be
+parallelized across multiple threads.
 
 In the code snippets, C++ code is on the left and the corresponding Python code
 is on the right.
@@ -183,7 +185,8 @@ empl.clear();                                    empl.clear()
 Emplacements can be constructed from savestrings. The `remove()` method tries to
 remove a block and returns `true` if a block was actually removed and `false`
 otherwise. Same deal for `disconnect()`. The `clear()` method deletes all blocks
-and wires.
+and wires. Emplacements can also be serialized to a binary form using the
+`serialize()` method and deserialized using the constructor.
 
 Tired of typing `connect()` 8 times to connect two 8-bit buses? No problem!
 
@@ -265,6 +268,9 @@ This is a small bit of code demonstrating selections:
 bl::selection sel{empl};                         sel = bl.selection(empl)
 sel.move({0, 42, 0});                            sel.move(bl.offset3(0, 42, 0))
 sel.rotate({0, 1, 0});                           sel.rotate(bl.offset3(0, 1, 0))
+bl::emplacement empl2{};                         empl2 = bl.emplacement()
+sel.clone();                                     sel.clone()
+sel.clone(empl2);                                sel.clone(empl2)
 bl::vec3 a{0, 0, 0};                             a = bl.vec3()
 bl::vec3 b{42, 42, 42};                          b = bl.vec3(42, 42, 42)
 auto sel2{sel.basic_region(a, b)};               sel2 = sel.basic_region(a, b)
@@ -293,9 +299,11 @@ public:                                                # public members
 > ```
 
 `selection`s have several methods that you can use. The `move()` and `rotate()`
-methods do what you think they do. `basic_region()` creates a new selection of
-the blocks in a region. A region is simply two `vec3`s that represent the two
-opposite corners of a 3D box-shaped region.
+methods do what you think they do. `clone()` clones blocks and wires into an
+emplacement and returns a new selection of the cloned blocks. Calling `clone()`
+with no argument clones into the selection's emplacement. `basic_region()`
+creates a new selection of the blocks in a region. A region is simply two
+`vec3`s that represent the two opposite corners of a 3D box-shaped region.
 
 Another cool thing you can do is triangle voxelization. The following code
 snippet makes a colorful triangle and prints the savestring:
@@ -327,6 +335,12 @@ auto fn{[&e](auto p, auto b) {              fn = lambda p, b: (
 bl::voxelize(a, b, c, fn);                  bl.voxelize(a, b, c, fn)
 std::print("{}", e.save());                 print(e.save(), end="")
 ```
+
+In the lambda, `b` are barycentric coordinates. See
+[this helpful tutorial](https://jtsorlinis.github.io/rendering-tutorial/) for
+what barycentric coordinates are. You can also use the `deduplicate()` or
+`smooth_deduplicate()` methods to get rid of clipped/overlapping blocks after
+voxelization.
 
 #### Synthesis
 
