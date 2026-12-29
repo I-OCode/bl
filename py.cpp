@@ -245,7 +245,7 @@ public:
 	}
 
 	safe_selection clone(safe_emplacement& empl) const {
-		if (&this->se == &empl) { continue; }
+		if (&this->se == &empl) { return this->clone(); }
 		std::scoped_lock lk{
 			this->se.blks_mtx, this->se.wires_mtx, empl.blks_mtx,
 			empl.wires_mtx, this->blks_mtx
