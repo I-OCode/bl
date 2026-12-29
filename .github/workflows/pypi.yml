@@ -2,6 +2,8 @@ name: PyPI
 on:
   push:
     tags: [v*]
+permissions:
+  contents: read
 jobs:
   sdist:
     name: Make source distribution

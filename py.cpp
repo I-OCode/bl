@@ -245,6 +245,7 @@ public:
 	}
 
 	safe_selection clone(safe_emplacement& empl) const {
+		if (&this->se == &empl) { continue; }
 		std::scoped_lock lk{
 			this->se.blks_mtx, this->se.wires_mtx, empl.blks_mtx,
 			empl.wires_mtx, this->blks_mtx
@@ -2208,4 +2209,171 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		= bl::con::e8_Bit_Shifter_Counter::output;
 	e8_Bit_Shifter_Counter.attr("right")
 		= bl::con::e8_Bit_Shifter_Counter::right;
+
+	auto eNumber_Counter{con.def_submodule("eNumber_Counter")};
+	eNumber_Counter.attr("q") = bl::con::eNumber_Counter::q;
+	eNumber_Counter.attr("inc_out") = bl::con::eNumber_Counter::inc_out;
+	eNumber_Counter.attr("dec_out") = bl::con::eNumber_Counter::dec_out;
+	eNumber_Counter.attr("inc_in") = bl::con::eNumber_Counter::inc_in;
+	eNumber_Counter.attr("dec_in") = bl::con::eNumber_Counter::dec_in;
+	eNumber_Counter.attr("reset") = bl::con::eNumber_Counter::reset;
+
+	auto eColor_No_Light{con.def_submodule("eColor_No_Light")};
+	eColor_No_Light.attr("a") = bl::con::eColor_No_Light::a;
+	eColor_No_Light.attr("q") = bl::con::eColor_No_Light::q;
+
+	auto eGated_SR_Latch{con.def_submodule("eGated_SR_Latch")};
+	eGated_SR_Latch.attr("clk") = bl::con::eGated_SR_Latch::clk;
+	eGated_SR_Latch.attr("s") = bl::con::eGated_SR_Latch::s;
+	eGated_SR_Latch.attr("r") = bl::con::eGated_SR_Latch::r;
+	eGated_SR_Latch.attr("q") = bl::con::eGated_SR_Latch::q;
+	eGated_SR_Latch.attr("nq") = bl::con::eGated_SR_Latch::nq;
+
+	auto eFull_Adder{con.def_submodule("eFull_Adder")};
+	eFull_Adder.attr("a") = bl::con::eFull_Adder::a;
+	eFull_Adder.attr("b") = bl::con::eFull_Adder::b;
+	eFull_Adder.attr("cin") = bl::con::eFull_Adder::cin;
+	eFull_Adder.attr("q") = bl::con::eFull_Adder::q;
+	eFull_Adder.attr("cout") = bl::con::eFull_Adder::cout;
+
+	auto eSR_Latch{con.def_submodule("eSR_Latch")};
+	eSR_Latch.attr("s") = bl::con::eSR_Latch::s;
+	eSR_Latch.attr("r") = bl::con::eSR_Latch::r;
+	eSR_Latch.attr("q") = bl::con::eSR_Latch::q;
+	eSR_Latch.attr("nq") = bl::con::eSR_Latch::nq;
+
+	auto eToggle_Output{con.def_submodule("eToggle_Output")};
+	eToggle_Output.attr("a") = bl::con::eToggle_Output::a;
+	eToggle_Output.attr("q") = bl::con::eToggle_Output::q;
+	eToggle_Output.attr("r") = bl::con::eToggle_Output::r;
+
+	auto eDelay{con.def_submodule("eDelay")};
+	eDelay.attr("a") = bl::con::eDelay::a;
+	eDelay.attr("l") = bl::con::eDelay::l;
+	eDelay.attr("q") = bl::con::eDelay::q;
+
+	auto eTimer{con.def_submodule("eTimer")};
+	eTimer.attr("a") = bl::con::eTimer::a;
+	eTimer.attr("q") = bl::con::eTimer::q;
+
+	auto eRandomizer{con.def_submodule("eRandomizer")};
+	eRandomizer.attr("a") = bl::con::eRandomizer::a;
+	eRandomizer.attr("q") = bl::con::eRandomizer::q;
+	eRandomizer.attr("r") = bl::con::eRandomizer::r;
+
+	auto eWifi{con.def_submodule("eWifi")};
+	eWifi.attr("a") = bl::con::eWifi::a;
+	eWifi.attr("q") = bl::con::eWifi::q;
+
+	auto eButton{con.def_submodule("eButton")};
+	eButton.attr("q") = bl::con::eButton::q;
+
+	auto eLever{con.def_submodule("eLever")};
+	eLever.attr("q") = bl::con::eLever::q;
+
+	auto eToggle_Button{con.def_submodule("eToggle_Button")};
+	eToggle_Button.attr("q") = bl::con::eToggle_Button::q;
+
+	auto eInstant_Button{con.def_submodule("eInstant_Button")};
+	eInstant_Button.attr("q") = bl::con::eInstant_Button::q;
+
+	auto eHEX_Color_Display{con.def_submodule("eHEX_Color_Display")};
+	eHEX_Color_Display.attr("a") = bl::con::eHEX_Color_Display::a;
+	eHEX_Color_Display.attr("on") = bl::con::eHEX_Color_Display::on;
+	eHEX_Color_Display.attr("dot") = bl::con::eHEX_Color_Display::dot;
+
+	auto eHEX_Squared_Color_Display{
+		con.def_submodule("eHEX_Squared_Color_Display")
+	};
+	eHEX_Squared_Color_Display.attr("a")
+		= bl::con::eHEX_Squared_Color_Display::a;
+	eHEX_Squared_Color_Display.attr("on")
+		= bl::con::eHEX_Squared_Color_Display::on;
+	eHEX_Squared_Color_Display.attr("dot")
+		= bl::con::eHEX_Squared_Color_Display::dot;
+
+	auto eHEX_LCD_Display{con.def_submodule("eHEX_LCD_Display")};
+	eHEX_LCD_Display.attr("a") = bl::con::eHEX_LCD_Display::a;
+	eHEX_LCD_Display.attr("on") = bl::con::eHEX_LCD_Display::on;
+	eHEX_LCD_Display.attr("dot") = bl::con::eHEX_LCD_Display::dot;
+
+	auto eHEX_Pixel_Color_Display{
+		con.def_submodule("eHEX_Pixel_Color_Display")
+	};
+	eHEX_Pixel_Color_Display.attr("a")
+		= bl::con::eHEX_Pixel_Color_Display::a;
+	eHEX_Pixel_Color_Display.attr("on")
+		= bl::con::eHEX_Pixel_Color_Display::on;
+
+	auto eRead_Output{con.def_submodule("eRead_Output")};
+	eRead_Output.attr("a") = bl::con::eRead_Output::a;
+
+	auto eColor_Neon_Light{con.def_submodule("eColor_Neon_Light")};
+	eColor_Neon_Light.attr("a") = bl::con::eColor_Neon_Light::a;
+	eColor_Neon_Light.attr("q") = bl::con::eColor_Neon_Light::q;
+
+	auto eColor_Light{con.def_submodule("eColor_Light")};
+	eColor_Light.attr("a") = bl::con::eColor_Light::a;
+	eColor_Light.attr("q") = bl::con::eColor_Light::q;
+
+	auto eRGB_Light{con.def_submodule("eRGB_Light")};
+	eRGB_Light.attr("r_in") = bl::con::eRGB_Light::r_in;
+	eRGB_Light.attr("g_in") = bl::con::eRGB_Light::g_in;
+	eRGB_Light.attr("b_in") = bl::con::eRGB_Light::b_in;
+	eRGB_Light.attr("r_out") = bl::con::eRGB_Light::r_out;
+	eRGB_Light.attr("g_out") = bl::con::eRGB_Light::g_out;
+	eRGB_Light.attr("b_out") = bl::con::eRGB_Light::b_out;
+
+	auto eDay_Controller{con.def_submodule("eDay_Controller")};
+	eDay_Controller.attr("day") = bl::con::eDay_Controller::day;
+	eDay_Controller.attr("night") = bl::con::eDay_Controller::night;
+
+	auto e_Legacy_Kill_Module{con.def_submodule("e_Legacy_Kill_Module")};
+	e_Legacy_Kill_Module.attr("a") = bl::con::e_Legacy_Kill_Module::a;
+
+	auto eColor_Neon_Light_2{con.def_submodule("eColor_Neon_Light_2")};
+	eColor_Neon_Light_2.attr("a") = bl::con::eColor_Neon_Light_2::a;
+	eColor_Neon_Light_2.attr("q") = bl::con::eColor_Neon_Light_2::q;
+
+	auto eFull_Subtractor{con.def_submodule("eFull_Subtractor")};
+	eFull_Subtractor.attr("a") = bl::con::eFull_Subtractor::a;
+	eFull_Subtractor.attr("b") = bl::con::eFull_Subtractor::b;
+	eFull_Subtractor.attr("bin") = bl::con::eFull_Subtractor::bin;
+	eFull_Subtractor.attr("q") = bl::con::eFull_Subtractor::q;
+	eFull_Subtractor.attr("bout") = bl::con::eFull_Subtractor::bout;
+
+	auto ePiston{con.def_submodule("ePiston")};
+	ePiston.attr("a") = bl::con::ePiston::a;
+	ePiston.attr("q") = bl::con::ePiston::q;
+
+	auto e4_Bit_Register{con.def_submodule("e4_Bit_Register")};
+	e4_Bit_Register.attr("a") = bl::con::e4_Bit_Register::a;
+	e4_Bit_Register.attr("q") = bl::con::e4_Bit_Register::q;
+	e4_Bit_Register.attr("clk") = bl::con::e4_Bit_Register::clk;
+	e4_Bit_Register.attr("set") = bl::con::e4_Bit_Register::set;
+	e4_Bit_Register.attr("load") = bl::con::e4_Bit_Register::load;
+	e4_Bit_Register.attr("rst") = bl::con::e4_Bit_Register::rst;
+
+	auto eDip_Switches{con.def_submodule("eDip_Switches")};
+	eDip_Switches.attr("q") = bl::con::eDip_Switches::q;
+
+	auto e8x8_RGB2_Panel{con.def_submodule("e8x8_RGB2_Panel")};
+	e8x8_RGB2_Panel.attr("chr") = bl::con::e8x8_RGB2_Panel::chr;
+	e8x8_RGB2_Panel.attr("pos") = bl::con::e8x8_RGB2_Panel::pos;
+	e8x8_RGB2_Panel.attr("r") = bl::con::e8x8_RGB2_Panel::r;
+	e8x8_RGB2_Panel.attr("g") = bl::con::e8x8_RGB2_Panel::g;
+	e8x8_RGB2_Panel.attr("b") = bl::con::e8x8_RGB2_Panel::b;
+	e8x8_RGB2_Panel.attr("shift") = bl::con::e8x8_RGB2_Panel::shift;
+	e8x8_RGB2_Panel.attr("clk") = bl::con::e8x8_RGB2_Panel::clk;
+	e8x8_RGB2_Panel.attr("rst") = bl::con::e8x8_RGB2_Panel::rst;
+	e8x8_RGB2_Panel.attr("en") = bl::con::e8x8_RGB2_Panel::en;
+	e8x8_RGB2_Panel.attr("set_mode") = bl::con::e8x8_RGB2_Panel::set_mode;
+	e8x8_RGB2_Panel.attr("inc_mode") = bl::con::e8x8_RGB2_Panel::inc_mode;
+
+	auto eInterval_Calculator{con.def_submodule("eInterval_Calculator")};
+	eInterval_Calculator.attr("a") = bl::con::eInterval_Calculator::a;
+
+	auto e8_Bit_Splitter{con.def_submodule("e8_Bit_Splitter")};
+	e8_Bit_Splitter.attr("q") = bl::con::e8_Bit_Splitter::q;
+	e8_Bit_Splitter.attr("a") = bl::con::e8_Bit_Splitter::a;
 }

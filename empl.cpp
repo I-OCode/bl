@@ -2,6 +2,7 @@
 #include "detail.hpp"
 #include <algorithm>
 #include <ranges>
+#include <unordered_set>
 
 // Same as `bl::block_wire` except that world IDs are used to represent the
 // blocks instead of unique IDs, since the game uses world IDs for wires.
@@ -444,14 +445,14 @@ bl::emplacement::emplacement(std::vector<std::uint8_t> const& src) {
 	while (!eof()) {
 		block blk{};
 		std::uint64_t val_size{};
-		val_size = (val_size << 8) | munch();
-		val_size = (val_size << 8) | munch();
-		val_size = (val_size << 8) | munch();
-		val_size = (val_size << 8) | munch();
-		val_size = (val_size << 8) | munch();
-		val_size = (val_size << 8) | munch();
-		val_size = (val_size << 8) | munch();
-		val_size = (val_size << 8) | munch();
+		val_size |= std::uint64_t(munch());
+		val_size |= std::uint64_t(munch()) << 8;
+		val_size |= std::uint64_t(munch()) << 16;
+		val_size |= std::uint64_t(munch()) << 24;
+		val_size |= std::uint64_t(munch()) << 32;
+		val_size |= std::uint64_t(munch()) << 40;
+		val_size |= std::uint64_t(munch()) << 48;
+		val_size |= std::uint64_t(munch()) << 56;
 
 		if (val_size == 0xffffffffffffffff) { break; }
 
@@ -482,24 +483,24 @@ bl::emplacement::emplacement(std::vector<std::uint8_t> const& src) {
 
 	while (!eof()) {
 		std::uint64_t from{};
-		from = (from << 8) | munch();
-		from = (from << 8) | munch();
-		from = (from << 8) | munch();
-		from = (from << 8) | munch();
-		from = (from << 8) | munch();
-		from = (from << 8) | munch();
-		from = (from << 8) | munch();
-		from = (from << 8) | munch();
+		from |= std::uint64_t(munch());
+		from |= std::uint64_t(munch()) << 8;
+		from |= std::uint64_t(munch()) << 16;
+		from |= std::uint64_t(munch()) << 24;
+		from |= std::uint64_t(munch()) << 32;
+		from |= std::uint64_t(munch()) << 40;
+		from |= std::uint64_t(munch()) << 48;
+		from |= std::uint64_t(munch()) << 56;
 
 		std::uint64_t to{};
-		to = (to << 8) | munch();
-		to = (to << 8) | munch();
-		to = (to << 8) | munch();
-		to = (to << 8) | munch();
-		to = (to << 8) | munch();
-		to = (to << 8) | munch();
-		to = (to << 8) | munch();
-		to = (to << 8) | munch();
+		to |= std::uint64_t(munch());
+		to |= std::uint64_t(munch()) << 8;
+		to |= std::uint64_t(munch()) << 16;
+		to |= std::uint64_t(munch()) << 24;
+		to |= std::uint64_t(munch()) << 32;
+		to |= std::uint64_t(munch()) << 40;
+		to |= std::uint64_t(munch()) << 48;
+		to |= std::uint64_t(munch()) << 56;
 
 		block_wire wire{};
 		wire.from_blk = idx2id.at(from);
@@ -564,15 +565,6 @@ std::vector<std::uint8_t> bl::emplacement::serialize() const {
 	data.push_back(0xff);
 	data.push_back(0xff);
 	data.push_back(0xff);
-	data.push_back(0);
-	data.push_back(0);
-	data.push_back(0);
-	data.push_back(0);
-	data.push_back(0);
-	data.push_back(0);
-	data.push_back(0);
-	data.push_back(0);
-	data.push_back(0);
 
 	for (auto const& [id, wire]: this->wires) {
 		std::uint64_t from{id2idx.at(wire.from_blk)};
@@ -759,9 +751,86 @@ std::pair<bl::vec3, bl::vec3> bl::selection::bounds() const noexcept {
 	return {a, b};
 }
 
-bl::selection bl::selection::clone(bl::emplacement&) const { throw 0xdeadbeef; }
-void bl::selection::deduplicate() const { throw 0xdeadbeef; }
-void bl::selection::smooth_deduplicate() const { throw 0xdeadbeef; }
+bl::selection bl::selection::clone(bl::emplacement& empl) const {
+	// Map block IDs to the duplicated blocks' IDs.
+	std::unordered_map<unique_id, unique_id> map{};
+
+	selection s{empl, {}};
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		unique_id new_id{empl.place(it->second)};
+		map[id] = new_id;
+		s.blks.push_back(new_id);
+	}
+
+	for (auto const& [id, wire]: this->e.wires) {
+		auto from_it{map.find(wire.from_blk)};
+		if (from_it == map.cend()) { continue; }
+		auto to_it{map.find(wire.to_blk)};
+		if (to_it == map.cend()) { continue; }
+
+		block_wire new_wire{wire};
+		new_wire.from_blk = from_it->second;
+		new_wire.to_blk = to_it->second;
+
+		empl.connect(new_wire);
+	}
+
+	return s;
+}
+
+void bl::selection::deduplicate() const {
+	std::unordered_set<vec3> set{};
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		if (!set.insert(it->second.pos).second) { this->e.remove(id); }
+	}
+}
+
+void bl::selection::smooth_deduplicate() const {
+	class map_entry {
+	public:
+		double3 sum{};
+		std::size_t n{};
+		std::unordered_map<unique_id, block>::iterator it{};
+	};
+
+	std::unordered_map<vec3, map_entry> map{};
+
+	for (auto const& id: this->blks) {
+		auto it{this->e.blks.find(id)};
+		if (it == this->e.blks.cend()) { continue; }
+
+		auto& entry{map[it->second.pos]};
+		entry.sum += double3(it->second.color.tuple());
+		if (entry.n++ > 0) {
+			this->e.remove(id);
+		} else {
+			entry.it = it;
+		}
+	}
+
+	for (auto const& [p, entry]: map) {
+		auto avg{entry.sum / entry.n};
+
+		double3 rounded{
+			std::round(avg.x), std::round(avg.y), std::round(avg.z)
+		};
+
+		double3 clamped{
+			std::clamp(rounded.x, 0.0, 255.0),
+			std::clamp(rounded.y, 0.0, 255.0),
+			std::clamp(rounded.z, 0.0, 255.0)
+		};
+
+		entry.it->second.color = vec3(clamped.tuple());
+	}
+}
 
 void bl::selection::move(offset3 o) const noexcept {
 	for (auto const& id: this->blks) {

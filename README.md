@@ -186,7 +186,9 @@ Emplacements can be constructed from savestrings. The `remove()` method tries to
 remove a block and returns `true` if a block was actually removed and `false`
 otherwise. Same deal for `disconnect()`. The `clear()` method deletes all blocks
 and wires. Emplacements can also be serialized to a binary form using the
-`serialize()` method and deserialized using the constructor.
+`serialize()` method and deserialized using the constructor. Serialized
+emplacements are much less compact than savestrings (~3x larger), however
+when both are compressed they are basically the same.
 
 Tired of typing `connect()` 8 times to connect two 8-bit buses? No problem!
 

@@ -58,7 +58,7 @@ static std::string num_to_value(double v) {
 
 static std::string units_to_value(bl::double3 v) {
 	std::string s{};
-	for (auto num: {v.x, v.y, v.z}) {
+	for (auto num: v.array()) {
 		if (num < 0) { s += '-'; }
 
 		std::string num_str{std::format("{}", std::abs(num))};
@@ -176,7 +176,7 @@ bl::double3 value_stream::parse_units() {
 		nums[axis++] = num;
 	}
 
-	return {nums[0], nums[1], nums[2]};
+	return nums;
 }
 
 bl::delay_cfg::delay_cfg(std::string_view v) {

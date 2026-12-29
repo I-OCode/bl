@@ -2088,3 +2088,233 @@ namespace bl::con::e8_Bit_Shifter_Counter {
 	inline constexpr char output{'3'}; ///< Input for whether to output.
 	inline constexpr char right{'4'};  ///< Decrement/shift right input.
 }
+
+/// \brief Number Counter
+namespace bl::con::eNumber_Counter {
+	inline constexpr std::string_view q{"5678"}; ///< Output.
+
+	inline constexpr char inc_out{'1'}; ///< Carry-out/overflow output.
+	inline constexpr char dec_out{'2'}; ///< Underflow output.
+	inline constexpr char inc_in{'3'};  ///< Increment input.
+	inline constexpr char dec_in{'4'};  ///< Decrement input.
+	inline constexpr char reset{'9'};   ///< Reset input.
+}
+
+/// \brief Color No Light
+namespace bl::con::eColor_No_Light {
+	inline constexpr char a{'1'}; ///< Input.
+	inline constexpr char q{'2'}; ///< Output.
+}
+
+/// \brief Gated SR Latch
+namespace bl::con::eGated_SR_Latch {
+	inline constexpr char clk{'5'}; ///< Clock.
+	inline constexpr char s{'4'}; ///< Set.
+	inline constexpr char r{'1'}; ///< Reset.
+	inline constexpr char q{'2'}; ///< Output.
+	inline constexpr char nq{'3'}; ///< Inverse output.
+}
+
+/// \brief Full Adder
+namespace bl::con::eFull_Adder {
+	inline constexpr char a{'2'}; ///< A.
+	inline constexpr char b{'1'}; ///< B.
+	inline constexpr char cin{'4'}; ///< Carry-in.
+	inline constexpr char q{'3'}; ///< Sum.
+	inline constexpr char cout{'5'}; ///< Carry-out.
+}
+
+/// \brief SR Latch
+namespace bl::con::eSR_Latch {
+	inline constexpr char s{'4'}; ///< Set.
+	inline constexpr char r{'1'}; ///< Reset.
+	inline constexpr char q{'2'}; ///< Output.
+	inline constexpr char nq{'3'}; ///< Inverse output.
+}
+
+/// \brief Toggle Output
+namespace bl::con::eToggle_Output {
+	inline constexpr char a{'1'}; ///< Input.
+	inline constexpr char q{'2'}; ///< First output.
+	inline constexpr char r{'3'}; ///< Second output.
+}
+
+/// \brief Delay
+namespace bl::con::eDelay {
+	inline constexpr char a{'1'}; ///< Input.
+	inline constexpr char l{'3'}; ///< Lock.
+	inline constexpr char q{'2'}; ///< Output.
+}
+
+/// \brief Timer
+namespace bl::con::eTimer {
+	inline constexpr char a{'1'}; ///< Input.
+	inline constexpr char q{'2'}; ///< Output.
+}
+
+/// \brief Randomizer
+namespace bl::con::eRandomizer {
+	inline constexpr char a{'1'}; ///< Input.
+	inline constexpr char q{'2'}; ///< First output.
+	inline constexpr char r{'3'}; ///< Second output.
+}
+
+/// \brief Wifi
+namespace bl::con::eWifi {
+	inline constexpr std::string_view a{"651"}; ///< Input.
+	inline constexpr std::string_view q{"432"}; ///< Output.
+}
+
+/// \brief Button
+namespace bl::con::eButton {
+	inline constexpr char q{'1'}; ///< Output.
+}
+
+/// \brief Lever
+namespace bl::con::eLever {
+	inline constexpr char q{'1'}; ///< Output.
+}
+
+/// \brief Toggle Button
+namespace bl::con::eToggle_Button {
+	inline constexpr char q{'1'}; ///< Output.
+}
+
+/// \brief Instant Button
+namespace bl::con::eInstant_Button {
+	inline constexpr char q{'1'}; ///< Output.
+}
+
+/// \brief HEX Color Display
+namespace bl::con::eHEX_Color_Display {
+	inline constexpr std::string_view a{"1234"}; ///< Input.
+
+	inline constexpr char on{'6'}; ///< On.
+	inline constexpr char dot{'5'}; ///< Decimal point.
+}
+
+/// \brief HEX Squared Color Display
+namespace bl::con::eHEX_Squared_Color_Display {
+	inline constexpr std::string_view a{"1234"}; ///< Input.
+
+	inline constexpr char on{'6'}; ///< On.
+	inline constexpr char dot{'5'}; ///< Decimal point.
+}
+
+/// \brief HEX LCD Display
+namespace bl::con::eHEX_LCD_Display {
+	inline constexpr std::string_view a{"1234"}; ///< Input.
+
+	inline constexpr char on{'6'}; ///< On.
+	inline constexpr char dot{'5'}; ///< Decimal point.
+}
+
+/// \brief HEX Pixel Color Display
+namespace bl::con::eHEX_Pixel_Color_Display {
+	inline constexpr std::string_view a{"1234"}; ///< Input.
+
+	inline constexpr char on{'6'}; ///< On.
+}
+
+/// \brief Read Output
+namespace bl::con::eRead_Output {
+	inline constexpr char a{'1'}; ///< Input.
+}
+
+/// \brief Color Neon Light
+namespace bl::con::eColor_Neon_Light {
+	inline constexpr char a{'1'}; ///< Input.
+	inline constexpr char q{'2'}; ///< Output.
+}
+
+/// \brief Color Light
+namespace bl::con::eColor_Light {
+	inline constexpr char a{'1'}; ///< Input.
+	inline constexpr char q{'2'}; ///< Output.
+}
+
+/// \brief RGB Light
+namespace bl::con::eRGB_Light {
+	inline constexpr char r_in{'1'}; ///< Red input.
+	inline constexpr char g_in{'3'}; ///< Green input.
+	inline constexpr char b_in{'5'}; ///< Blue input.
+	inline constexpr char r_out{'2'}; ///< Red output.
+	inline constexpr char g_out{'4'}; ///< Green output.
+	inline constexpr char b_out{'6'}; ///< Blue output.
+}
+
+/// \brief Day Controller
+namespace bl::con::eDay_Controller {
+	inline constexpr char day{'1'}; ///< Day.
+	inline constexpr char night{'2'}; ///< Night.
+}
+
+/// \brief _Legacy Kill Module
+namespace bl::con::e_Legacy_Kill_Module {
+	inline constexpr char a{'1'}; ///< Input.
+}
+
+/// \brief Color Neon Light 2
+namespace bl::con::eColor_Neon_Light_2 {
+	inline constexpr char a{'1'}; ///< Input.
+	inline constexpr char q{'2'}; ///< Output.
+}
+
+/// \brief Full Subtractor
+namespace bl::con::eFull_Subtractor {
+	inline constexpr char a{'1'}; ///< A.
+	inline constexpr char b{'2'}; ///< B.
+	inline constexpr char bin{'4'}; ///< Borrow-in.
+	inline constexpr char q{'3'}; ///< Sum.
+	inline constexpr char bout{'5'}; ///< Borrow-out.
+}
+
+/// \brief Piston
+namespace bl::con::ePiston {
+	inline constexpr char a{'1'}; ///< Input.
+	inline constexpr char q{'2'}; ///< Output.
+}
+
+/// \brief 4 Bit Register
+namespace bl::con::e4_Bit_Register {
+	inline constexpr std::string_view a{"c762"}; ///< Input.
+	inline constexpr std::string_view q{"ba98"}; ///< Output.
+
+	inline constexpr char clk{'j'}; ///< Clock.
+	inline constexpr char set{'9'}; ///< Set.
+	inline constexpr char load{'a'}; ///< Load.
+	inline constexpr char rst{'k'}; ///< Reset.
+}
+
+/// \brief Dip Switches
+namespace bl::con::eDip_Switches {
+	inline constexpr std::string_view q{"1234"}; ///< Output.
+}
+
+/// \brief 8x8 RGB2 Panel
+namespace bl::con::e8x8_RGB2_Panel {
+	inline constexpr std::string_view chr{"nmlkji"}; ///< Character.
+	inline constexpr std::string_view pos{"879645"}; ///< Cursor position.
+	inline constexpr std::string_view r{"1g"}; ///< Red.
+	inline constexpr std::string_view g{"3h"}; ///< Green.
+	inline constexpr std::string_view b{"2f"}; ///< Blue.
+
+	inline constexpr char shift{'o'}; ///< Shift.
+	inline constexpr char clk{'d'}; ///< Clock.
+	inline constexpr char rst{'c'}; ///< Reset.
+	inline constexpr char en{'b'}; ///< Set enabled.
+	inline constexpr char set_mode{'e'}; ///< Set position mode.
+	inline constexpr char inc_mode{'a'}; ///< Increment position mode.
+}
+
+/// \brief Interval Calculator
+namespace bl::con::eInterval_Calculator {
+	inline constexpr char a{'1'}; ///< Input.
+}
+
+/// \brief 8 Bit Splitter
+namespace bl::con::e8_Bit_Splitter {
+	inline constexpr std::string_view q{"89246735"}; ///< Output.
+
+	inline constexpr char a{'1'}; ///< Input.
+}

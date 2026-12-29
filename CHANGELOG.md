@@ -15,6 +15,7 @@
 - Duplicate block removal (`deduplicate()` and `smooth_deduplicate()` methods of
   `bl::selection`).
 - `bl::emplacement::multiconnect()` method for easier connecting.
+- The connectors of 32 more blocks to `bl::con`.
 - `std::tuple` and `std::array` conversions for vectors.
 - `r`, `g`, and `b` members to `bl::double3`.
 - Arithmetic operator overloads for vectors.
