@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.11.5] - 2026/12/30
+
+### Fixed
+
+- Something.
+
 ## [0.11.4] - 2026/12/30
 
 ### Fixed
@@ -319,7 +325,8 @@
 
 - Everything.
 
-[unreleased]: https://github.com/I-OCode/bl/compare/v0.11.4...HEAD
+[unreleased]: https://github.com/I-OCode/bl/compare/v0.11.5...HEAD
+[0.11.5]: https://github.com/I-OCode/bl/compare/v0.11.4...v0.11.5
 [0.11.4]: https://github.com/I-OCode/bl/compare/v0.11.3...v0.11.4
 [0.11.3]: https://github.com/I-OCode/bl/compare/v0.11.2....v0.11.3
 [0.11.2]: https://github.com/I-OCode/bl/compare/v0.11.1....v0.11.2
