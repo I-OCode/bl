@@ -1601,7 +1601,12 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 
 	py::classh<safe_eeprom_cfg>(m, "eeprom_cfg", py::module_local())
 		.def_property(
-			"mem", &safe_eeprom_cfg::get_mem,
+			"mem",
+			py::cpp_function(
+				&safe_eeprom_cfg::get_mem,
+				py::return_value_policy::move,
+				py::keep_alive<0, 1>()
+			),
 			&safe_eeprom_cfg::set_mem
 		)
 		.def(py::init())
@@ -1610,6 +1615,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::self == py::self)
 		.def("to_value", &safe_eeprom_cfg::to_value)
 		.def("__repr__", [](safe_eeprom_cfg const& v) {
+			std::scoped_lock lk{v.mem_mtx};
 			return std::format("eeprom_cfg(mem={})", repr(v.mem));
 		});
 
@@ -1649,7 +1655,12 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 
 	py::classh<safe_eeprom16_cfg>(m, "eeprom16_cfg", py::module_local())
 		.def_property(
-			"mem", &safe_eeprom16_cfg::get_mem,
+			"mem",
+			py::cpp_function(
+				&safe_eeprom16_cfg::get_mem,
+				py::return_value_policy::move,
+				py::keep_alive<0, 1>()
+			),
 			&safe_eeprom16_cfg::set_mem
 		)
 		.def(py::init())
@@ -1658,6 +1669,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 		.def(py::self == py::self)
 		.def("to_value", &safe_eeprom16_cfg::to_value)
 		.def("__repr__", [](safe_eeprom16_cfg const& v) {
+			std::scoped_lock lk{v.mem_mtx};
 			return std::format("eeprom16_cfg(mem={})", repr(v.mem));
 		});
 
@@ -2016,11 +2028,21 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 
 	py::classh<safe_emplacement>(m, "emplacement", py::module_local())
 		.def_property(
-			"blks", &safe_emplacement::get_blks,
+			"blks",
+			py::cpp_function(
+				&safe_emplacement::get_blks,
+				py::return_value_policy::move,
+				py::keep_alive<0, 1>()
+			),
 			&safe_emplacement::set_blks
 		)
 		.def_property(
-			"wires", &safe_emplacement::get_wires,
+			"wires",
+			py::cpp_function(
+				&safe_emplacement::get_wires,
+				py::return_value_policy::move,
+				py::keep_alive<0, 1>()
+			),
 			&safe_emplacement::set_wires
 		)
 		.def(py::init())
@@ -2054,6 +2076,7 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			= std::function<void(std::string_view)>(),
 			"fsm"_a = true, "share"_a = true, py::pos_only())
 		.def("__repr__", [](safe_emplacement const& v) {
+			std::scoped_lock lk{v.blks_mtx, v.wires_mtx};
 			return std::format(
 				"emplacement(blks={}, wires={})", repr(v.blks),
 				repr(v.wires)
@@ -2062,10 +2085,21 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 
 	py::classh<safe_selection>(m, "selection", py::module_local())
 		.def_property(
-			"e", &safe_selection::get_e, &safe_selection::set_e
+			"e",
+			py::cpp_function(
+				&safe_selection::get_e,
+				py::return_value_policy::move,
+				py::keep_alive<0, 1>()
+			),
+			&safe_selection::set_e
 		)
 		.def_property(
-			"blks", &safe_selection::get_blks,
+			"blks",
+			py::cpp_function(
+				&safe_selection::get_blks,
+				py::return_value_policy::move,
+				py::keep_alive<0, 1>()
+			),
 			&safe_selection::set_blks
 		)
 		.def(py::init<safe_selection const&>())
@@ -2109,8 +2143,9 @@ PYBIND11_MODULE(pybl, m, py::mod_gil_not_used()) {
 			"a"_a = bl::vec3(), "b"_a = bl::vec3(255),
 			py::pos_only())
 		.def("__repr__", [](safe_selection const& v) {
+			std::scoped_lock lk{v.blks_mtx};
 			return std::format(
-				"selection(e={}, blks={})", repr(v.e),
+				"selection(e={}, blks={})", repr(v.se),
 				repr(v.blks)
 			);
 		});

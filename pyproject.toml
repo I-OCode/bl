@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "python-bl"
-version = "0.11.0"
+version = "0.11.1"
 description = "Python bindings for the bl C++ library."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -38,6 +38,8 @@ wheel.py-api = "cp312.cp315t"
 
 [tool.cibuildwheel]
 enable = ["pypy", "pypy-eol"]
+skip = ["*-musllinux_*"]
+archs = "auto64"
 audit-requires = ["abi3audit", "twine"]
 audit-command = [
     # Don't fail audit if wheel is abi3t.
@@ -45,3 +47,9 @@ audit-command = [
     "twine check {wheel}"
 ]
 test-command = "python3 -c 'import pybl; print(\"Version:\", pybl.__version__)'"
+
+[tool.cibuildwheel.linux]
+archs = ["auto64", "riscv64"]
+
+[tool.cibuildwheel.macos]
+environment = { MACOSX_DEPLOYMENT_TARGET = "13.3" }

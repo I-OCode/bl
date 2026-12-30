@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.11.1] - 2026/12/30
+
+### Fixed
+
+- `bl::selection::exclusive_region()`.
+- `repr(bl.selection)` failing with an "unregistered type" error (Python).
+- Using members of `bl.emplacement`, `bl.selection`, `bl.eeprom_cfg`, and
+  `bl.eeprom16_cfg` objects after they have been `del`-eted resulting in nasal
+  demons (Python).
+
 ## [0.11.0] - 2026/12/29
 
 ### Added
@@ -291,7 +301,8 @@
 
 - Everything.
 
-[unreleased]: https://github.com/I-OCode/bl/compare/v0.11.0...HEAD
+[unreleased]: https://github.com/I-OCode/bl/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/I-OCode/bl/compare/v0.11.0....v0.11.1
 [0.11.0]: https://github.com/I-OCode/bl/compare/v0.10.1....v0.11.0
 [0.10.1]: https://github.com/I-OCode/bl/compare/v0.10.0....v0.10.1
 [0.10.0]: https://github.com/I-OCode/bl/compare/v0.9.1...v0.10.0

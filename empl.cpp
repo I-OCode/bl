@@ -694,15 +694,33 @@ bl::selection bl::selection::inclusive_region(vec3 a, vec3 b) const {
 	return s;
 }
 
+static std::pair<bl::vec3, bl::vec3> minmax_region(bl::vec3 a, bl::vec3 b) {
+	using std::max;
+	using std::min;
+
+	return {
+		bl::vec3(min(a.x, b.x), min(a.y, b.y), min(a.z, b.z)),
+		bl::vec3(max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)),
+	};
+}
+
 bl::selection bl::selection::exclusive_region(vec3 a, vec3 b) const {
 	selection s{this->e, {}};
 
+	auto [reg_min, reg_max](minmax_region(a, b));
+
+	// https://github.com/gszauer/GamePhysicsCookbook/blob/master/Code/Geometry3D.cpp#L340
 	for (auto const& id: this->blks) {
 		auto it{this->e.blks.find(id)};
 		if (it == this->e.blks.cend()) { continue; }
 
-		if (in_region(it->second.pos, a, b)
-			|| in_region(get_block_corner(it->second), a, b)) {
+		auto [blk_min, blk_max]{minmax_region(
+			it->second.pos, get_block_corner(it->second)
+		)};
+
+		if ((blk_min.x <= reg_max.x && blk_max.x >= reg_min.x)
+			&& (blk_min.y <= reg_max.y && blk_max.y >= reg_min.y)
+			&& (blk_min.z <= reg_max.z && blk_max.z >= reg_min.z)) {
 			s.blks.push_back(id);
 		}
 	}
@@ -859,7 +877,7 @@ void bl::selection::move(offset3 o) const noexcept {
 
 // Convert a region to a position plus a non-negative offset.
 static std::pair<bl::vec3, bl::vec3>
-simplify_region(bl::vec3 a, bl::vec3 b) noexcept {
+posoff_region(bl::vec3 a, bl::vec3 b) noexcept {
 	using std::abs;
 	using std::min;
 
@@ -891,7 +909,7 @@ static void rot(
 }
 
 void bl::selection::rotate(offset3 o, vec3 a, vec3 b) const {
-	auto [reg_p, reg_o]{simplify_region(a, b)};
+	auto [reg_p, reg_o]{posoff_region(a, b)};
 	if (reg_o.x != reg_o.y || reg_o.y != reg_o.z) {
 		throw std::invalid_argument("region must be a cube");
 	}
@@ -910,7 +928,7 @@ void bl::selection::rotate(offset3 o, vec3 a, vec3 b) const {
 
 bool bl::selection::basic_pack(vec3 a, vec3 b) const {
 	bool everything_fit{true};
-	auto [p, o]{simplify_region(a, b)};
+	auto [p, o]{posoff_region(a, b)};
 	auto reg_s{offset3(o.tuple()) + 1};
 	offset3 c{};
 	std::uint8_t height{};
