@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.11.9] - 2026/12/31
+
+### Fixed
+
+- Wheel testing job in workflow (yet again).
+
 ## [0.11.8] - 2026/12/31
 
 ### Fixed
@@ -343,7 +349,8 @@
 
 - Everything.
 
-[unreleased]: https://github.com/I-OCode/bl/compare/v0.11.8...HEAD
+[unreleased]: https://github.com/I-OCode/bl/compare/v0.11.9...HEAD
+[0.11.9]: https://github.com/I-OCode/bl/compare/v0.11.8...v0.11.9
 [0.11.8]: https://github.com/I-OCode/bl/compare/v0.11.7...v0.11.8
 [0.11.7]: https://github.com/I-OCode/bl/compare/v0.11.6...v0.11.7
 [0.11.6]: https://github.com/I-OCode/bl/compare/v0.11.5...v0.11.6
