@@ -70,12 +70,11 @@ jobs:
     - name: Test wheels
       run: |
         python -m venv venv
-        cd venv/bin
-        ./python -c '
+        venv/bin/python -c '
         import glob
         import subprocess
         for whl in glob.glob("wheelhouse/*.whl"):
-          subprocess.run(["./pip", "install", whl])
+          subprocess.run(["venv/bin/pip", "install", whl])
         import pybl
         print("Version:", pybl.__version__)
         '
