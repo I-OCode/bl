@@ -73,7 +73,7 @@ jobs:
         import glob
         import subprocess
         for whl in glob.glob("wheelhouse/*.whl"):
-          subprocess.run(["pip", "install", whl])'
+          subprocess.run(["pip", "install", whl])
         import pybl
         print("Version:", pybl.__version__)
   publish:
