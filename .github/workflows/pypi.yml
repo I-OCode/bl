@@ -68,14 +68,17 @@ jobs:
         path: wheelhouse
         merge-multiple: true
     - name: Test wheels
-      shell: python
       run: |
+        python -m venv venv
+        cd venv/bin
+        ./python -c '
         import glob
         import subprocess
         for whl in glob.glob("wheelhouse/*.whl"):
-          subprocess.run(["pip", "install", whl])
+          subprocess.run(["./pip", "install", whl])
         import pybl
         print("Version:", pybl.__version__)
+        '
   publish:
     name: Publish to PyPI
     needs: [sdist, test]
