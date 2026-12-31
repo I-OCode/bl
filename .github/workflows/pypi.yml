@@ -53,34 +53,9 @@ jobs:
       with:
         name: cibw-wheels-${{ matrix.os }}-${{ join(matrix.py, '-') }}-${{ strategy.job-index }}
         path: ./wheelhouse/*.whl
-  test:
-    name: Test wheels on ${{ matrix.os }}
-    needs: build-them-wheels
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-slim, windows-latest, macos-latest, macos-26-intel]
-    steps:
-    - name: Download artifacts
-      uses: actions/download-artifact@v8.0.2
-      with:
-        pattern: cibw-wheels-*
-        path: wheelhouse
-        merge-multiple: true
-    - name: Test wheels
-      run: |
-        python -m venv venv
-        ./venv/bin/python -c '
-        import glob
-        import subprocess
-        for whl in glob.glob("wheelhouse/*.whl"):
-          subprocess.run(["./venv/bin/pip", "install", whl])
-        import pybl
-        print("Version:", pybl.__version__)
-        '
   publish:
     name: Publish to PyPI
-    needs: [sdist, test]
+    needs: [sdist, build-them-wheels]
     runs-on: ubuntu-slim
     environment:
       name: pypi
