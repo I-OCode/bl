@@ -480,17 +480,17 @@ template<class type>
 py::classh<type> safe_bind_vector_iterator() {
 	py::classh<type> c{py::handle(), "iterator", py::module_local()};
 
-	c.def("__iter__", [](type& v) { return v; });
 	c.def(
-		"__next__",
-		[](type& v) {
-			std::scoped_lock lk{v.c.mtx};
-			if (v.i >= v.c.v.size()) { throw py::stop_iteration(); }
-
-			return v.c.v[v.i++];
-		},
+		"__iter__", [](type& v) -> type& { return v; },
 		py::return_value_policy::reference_internal
 	);
+
+	c.def("__next__", [](type& v) {
+		std::scoped_lock lk{v.c.mtx};
+		if (v.i >= v.c.v.size()) { throw py::stop_iteration(); }
+
+		return v.c.v[v.i++];
+	});
 
 	return c;
 }
@@ -499,24 +499,24 @@ template<class type>
 py::classh<type> safe_bind_map_iterator() {
 	py::classh<type> c{py::handle(), "iterator", py::module_local()};
 
-	c.def("__iter__", [](type& v) { return v; });
 	c.def(
-		"__next__",
-		[](type& v) {
-			auto e{"dictionary changed size during iteration"};
-			std::scoped_lock lk{v.c.mtx};
-
-			if (v.size != v.c.v.size() || v.useless) {
-				v.useless = true;
-				throw std::runtime_error(e);
-			}
-
-			if (v.it == v.c.v.end()) { throw py::stop_iteration(); }
-
-			return typename type::access_type()(*v.it++);
-		},
+		"__iter__", [](type& v) -> type& { return v; },
 		py::return_value_policy::reference_internal
 	);
+
+	c.def("__next__", [](type& v) {
+		auto e{"dictionary changed size during iteration"};
+		std::scoped_lock lk{v.c.mtx};
+
+		if (v.size != v.c.v.size() || v.useless) {
+			v.useless = true;
+			throw std::runtime_error(e);
+		}
+
+		if (v.it == v.c.v.end()) { throw py::stop_iteration(); }
+
+		return typename type::access_type()(*v.it++);
+	});
 
 	return c;
 }
@@ -562,14 +562,10 @@ py::classh<type> safe_bind_vector(py::handle scope, char const* name) {
 		return std::ranges::find(v.v, x) != v.v.cend();
 	});
 
-	c.def(
-		"__getitem__",
-		[](type& v, difference_type i) {
-			std::scoped_lock lk{v.mtx};
-			return v.v[wrap_index(i, v.v.size())];
-		},
-		py::return_value_policy::reference_internal
-	);
+	c.def("__getitem__", [](type& v, difference_type i) {
+		std::scoped_lock lk{v.mtx};
+		return v.v[wrap_index(i, v.v.size())];
+	});
 
 	c.def("__setitem__",
 		[](type& v, difference_type i, value_type const& x) {
@@ -720,19 +716,15 @@ py::classh<type> safe_bind_map(py::handle scope, char const* name) {
 		return v.v.contains(k);
 	});
 
-	c.def(
-		"__getitem__",
-		[](type& v, key_type const& k) {
-			std::scoped_lock lk{v.mtx};
-			if (auto it{v.v.find(k)}; it == v.v.cend()) {
-				py::set_error(PyExc_KeyError, py::cast(k));
-				throw py::error_already_set();
-			} else {
-				return it->second;
-			}
-		},
-		py::return_value_policy::reference_internal
-	);
+	c.def("__getitem__", [](type& v, key_type const& k) {
+		std::scoped_lock lk{v.mtx};
+		if (auto it{v.v.find(k)}; it == v.v.cend()) {
+			py::set_error(PyExc_KeyError, py::cast(k));
+			throw py::error_already_set();
+		} else {
+			return it->second;
+		}
+	});
 
 	c.def("__setitem__",
 		[](type& v, key_type const& k, mapped_type const& x) {

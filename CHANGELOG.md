@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Creating an iterator from another iterating using its `__iter__()` method,
+  `del`-eting the parent iterator, and then using the new iterator causing nasal
+  demons (Python).
+
 ## [0.11.11] - 2026/12/31
 
 ### Fixed

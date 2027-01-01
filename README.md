@@ -344,6 +344,8 @@ what barycentric coordinates are. You can also use the `deduplicate()` or
 `smooth_deduplicate()` methods to get rid of clipped/overlapping blocks after
 voxelization.
 
+Also, consider utilizing multiple threads to boost performance.
+
 #### Synthesis
 
 You can also synthesize Verilog/SystemVerilog into logic components:
@@ -380,7 +382,7 @@ argument being the Yosys executable path), appends its own synthesis script to
 it, and runs it. It then produces a bunch of logic components at position (0, 0,
 0), so the `select()` method is used to select only the logic and the
 `basic_pack()` method is used to pack the logic. The `select()` method simply
-selects block satisfying a predicate.
+selects blocks satisfying a predicate.
 
 The top module's ports are synthesized into LEDs or 4 LEDs's and signs. Every
 LED/4 LEDs has a sign in the same position describing the port's name and the
