@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Made emplacement serializer and deserializer more permissive with wires; wires
+  that reference non-existent blocks will not cause an error.
+
 ### Fixed
 
 - Creating an iterator from another iterating using its `__iter__()` method,

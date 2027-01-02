@@ -288,7 +288,9 @@ bl::emplacement::emplacement(std::string_view src) {
 	// because they may reference other blocks that haven't been parsed yet.
 	for (auto const& wire: pending_wires) {
 		auto from{ids.find(wire.from_blk)};
+		if (from == ids.cend()) { continue; }
 		auto to{ids.find(wire.to_blk)};
+		if (to == ids.cend()) { continue; }
 
 		if (from == ids.cend() || to == ids.cend()) { continue; }
 
@@ -302,6 +304,7 @@ std::string bl::emplacement::save() const {
 	auto world_ids{gen_world_ids(this)};
 	auto incoming{gen_incoming_wires(this, world_ids)};
 	std::string out{};
+	out.reserve(this->blks.size() * 6 + this->wires.size() + 3);
 
 	for (auto const& [id, blk]: this->blks) {
 		auto blk_traits{traits(blk.name)};
@@ -473,7 +476,6 @@ bl::emplacement::emplacement(std::vector<std::uint8_t> const& src) {
 		blk.rot.z = activated_rot >> 4 & 0x3;
 		blk.activated = activated_rot >> 6;
 
-		blk.value.reserve(val_size);
 		for (std::uint64_t i{}; i < val_size; ++i) {
 			blk.value += munch();
 		}
@@ -492,6 +494,8 @@ bl::emplacement::emplacement(std::vector<std::uint8_t> const& src) {
 		from |= std::uint64_t(munch()) << 48;
 		from |= std::uint64_t(munch()) << 56;
 
+		if (from >= idx2id.size()) { continue; }
+
 		std::uint64_t to{};
 		to |= std::uint64_t(munch());
 		to |= std::uint64_t(munch()) << 8;
@@ -502,9 +506,11 @@ bl::emplacement::emplacement(std::vector<std::uint8_t> const& src) {
 		to |= std::uint64_t(munch()) << 48;
 		to |= std::uint64_t(munch()) << 56;
 
+		if (to >= idx2id.size()) { continue; }
+
 		block_wire wire{};
-		wire.from_blk = idx2id.at(from);
-		wire.to_blk = idx2id.at(to);
+		wire.from_blk = idx2id[from];
+		wire.to_blk = idx2id[to];
 		wire.from_con = munch();
 		wire.to_con = munch();
 
@@ -552,23 +558,21 @@ std::vector<std::uint8_t> bl::emplacement::serialize() const {
 			| blk.rot.x
 		);
 
-		for (auto c: blk.value) { data.push_back(c); }
+		data.insert(data.cend(), blk.value.cbegin(), blk.value.cend());
 	}
 
 	if (this->wires.empty()) { return data; }
 
-	data.push_back(0xff);
-	data.push_back(0xff);
-	data.push_back(0xff);
-	data.push_back(0xff);
-	data.push_back(0xff);
-	data.push_back(0xff);
-	data.push_back(0xff);
-	data.push_back(0xff);
+	data.insert(data.cend(), 8, 0xff);
 
 	for (auto const& [id, wire]: this->wires) {
-		std::uint64_t from{id2idx.at(wire.from_blk)};
-		std::uint64_t to{id2idx.at(wire.to_blk)};
+		auto from_it{id2idx.find(wire.from_blk)};
+		if (from_it == id2idx.cend()) { continue; }
+		auto to_it{id2idx.find(wire.to_blk)};
+		if (to_it == id2idx.cend()) { continue; }
+
+		std::uint64_t from{from_it->second};
+		std::uint64_t to{to_it->second};
 
 		data.push_back(from & 0xff);
 		data.push_back(from >> 8 & 0xff);
